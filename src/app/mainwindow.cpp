@@ -2,9 +2,11 @@
 
 #include "../core/merise.h"
 #include "../ui/aboutdialog.h"
+#include "../ui/fddialog.h"
 #include "../ui/inspectorwidgets.h"
 #include "../ui/palettewidget.h"
 #include "../ui/settingsdialog.h"
+#include "../ui/sqleditorwidget.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -352,6 +354,7 @@ void MainWindow::onCurrentTabChanged(int)
         m_layers->setScene(nullptr);
         m_history->setStack(nullptr);
         m_minimap->setView(nullptr);
+        if (m_sqlDock) m_sqlDock->setScene(nullptr);
         return;
     }
 
@@ -359,6 +362,7 @@ void MainWindow::onCurrentTabChanged(int)
     m_layers->setScene(doc->scene);
     m_history->setStack(doc->scene->undo);
     m_minimap->setView(doc->view);
+    if (m_sqlDock) m_sqlDock->setScene(doc->scene);
     m_palette->syncToolState(int(doc->scene->tool), doc->scene->arrowLinks);
     m_statusZoom->setText(QStringLiteral("%1 %").arg(qRound(doc->view->zoomFactor() * 100.0)));
 
@@ -471,6 +475,18 @@ void MainWindow::buildDocks()
     m_dockMinimap->setObjectName(QStringLiteral("DockMinimap"));
     m_dockMinimap->setWidget(m_minimap);
     splitDockWidget(m_dockProperties, m_dockMinimap, Qt::Vertical);
+
+    // Bottom dock: live SQL preview & reverse-engineering
+    m_sqlDock = new SqlStudioWidget(true, this);
+    m_dockSql = new QDockWidget(tr("SQL en direct"), this);
+    m_dockSql->setObjectName(QStringLiteral("DockSql"));
+    m_dockSql->setWidget(m_sqlDock);
+    m_dockSql->setMinimumHeight(170);
+    addDockWidget(Qt::BottomDockWidgetArea, m_dockSql);
+    m_dockSql->hide(); // Closed by default to keep canvas clean; toggle via Fenêtre or Modèle
+    connect(m_sqlDock, &SqlStudioWidget::imported, this, [this] {
+        if (auto* d = currentDoc()) d->view->fitContent();
+    });
 }
 
 void MainWindow::buildMenusAndToolbar()
@@ -652,6 +668,30 @@ void MainWindow::buildMenusAndToolbar()
     QAction* aExample = registerAction(QStringLiteral("model.example"), tr("Charger un exemple simple"), icons::Id::Example, [this] { loadExampleModel(); });
     mModel->addAction(aCheck);
     mModel->addAction(aGen);
+    mModel->addAction(tr("Éditeur SQL interactif (SQL ↔ schéma)…"), [this] {
+        DocumentTab* doc = currentDoc();
+        if (!doc) return;
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Éditeur SQL interactif (PostgreSQL / MySQL / SQLite)"));
+        dlg.resize(900, 620);
+        auto* studio = new SqlStudioWidget(false, &dlg);
+        studio->setScene(doc->scene);
+        studio->refreshFromSchema();
+        connect(studio, &SqlStudioWidget::imported, &dlg, [&] {
+            doc->view->fitContent();
+        });
+        auto* bb = new QDialogButtonBox(QDialogButtonBox::Close);
+        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        auto* lay = new QVBoxLayout(&dlg);
+        lay->addWidget(studio, 1);
+        lay->addWidget(bb);
+        dlg.exec();
+    });
+    mModel->addAction(tr("Dépendances fonctionnelles & Normalisation (1FN → BCNF)…"), [this] {
+        DocumentTab* doc = currentDoc();
+        FunctionalDependencyDialog dlg(doc ? doc->scene : nullptr, this);
+        dlg.exec();
+    });
     mModel->addSeparator();
     mModel->addAction(aExample);
     mModel->addAction(tr("Charger l'exemple Merise 2 complet (héritage, réflexive, ternaire, ID relatif)"), [this] {
@@ -681,6 +721,7 @@ void MainWindow::buildMenusAndToolbar()
     mWin->addAction(m_dockLayers->toggleViewAction());
     mWin->addAction(m_dockHistory->toggleViewAction());
     mWin->addAction(m_dockMinimap->toggleViewAction());
+    mWin->addAction(m_dockSql->toggleViewAction());
     mWin->addSeparator();
     mWin->addAction(tr("Réinitialiser la disposition des panneaux"), [this] { resetDockLayout(); });
     mWin->addSeparator();

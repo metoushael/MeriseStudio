@@ -24,6 +24,7 @@ class PaletteWidget;
 class PropertiesPanel;
 class LayersPanel;
 class HistoryPanel;
+class SqlStudioWidget;
 
 struct DocumentTab {
     QWidget* container = nullptr;
@@ -58,12 +59,14 @@ private:
     QDockWidget* m_dockLayers = nullptr;
     QDockWidget* m_dockHistory = nullptr;
     QDockWidget* m_dockMinimap = nullptr;
+    QDockWidget* m_dockSql = nullptr;
 
     PaletteWidget* m_palette = nullptr;
     PropertiesPanel* m_properties = nullptr;
     LayersPanel* m_layers = nullptr;
     HistoryPanel* m_history = nullptr;
     MinimapWidget* m_minimap = nullptr;
+    SqlStudioWidget* m_sqlDock = nullptr;
 
     // Status bar widgets
     QLabel* m_statusMsg = nullptr;

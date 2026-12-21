@@ -7,6 +7,7 @@
 // détection des mots réservés SQL et contraintes colonnes (NOT NULL, UNIQUE, DEFAULT, AUTO_INCREMENT).
 
 #include "../canvas/diagram.h"
+#include "sql_parser.h"
 
 #include <QHash>
 #include <QList>
@@ -1030,6 +1031,121 @@ inline void loadCompleteExample(DiagramScene* sc)
     sc->addLink(ent, liv, false, QStringLiteral("0,N"), QString());
 
     sc->commit(QStringLiteral("Charger l'exemple Merise 2 complet"), before);
+}
+
+// ------------------------------------------------ Rétro-ingénierie SQL -> Schéma
+inline sqlp::ParseResult importSqlToScene(DiagramScene* sc, const QString& sqlText, bool asMcd)
+{
+    const sqlp::ParseResult parsed = sqlp::parseSqlDdl(sqlText.toStdString());
+    if (!sc || parsed.tables.empty() || parsed.hasErrors()) return parsed;
+
+    const QJsonObject before = sc->toJson();
+    sc->wipe();
+
+    QHash<QString, ShapeItem*> tableShapes;
+    auto keyOf = [](const std::string& n) { return QString::fromStdString(n).toLower(); };
+
+    // 1. Créer les formes (Tables en MPD, Entités ou Associations en MCD)
+    for (size_t i = 0; i < parsed.tables.size(); ++i) {
+        const sqlp::Table& t = parsed.tables[i];
+        const bool isAssoc = asMcd && t.isAssociativeTable();
+        const Kind kind = !asMcd ? Kind::Table : (isAssoc ? Kind::Association : Kind::Entity);
+        const QString title = QString::fromStdString(t.name);
+
+        QList<AttributeDef> attrs;
+        for (const auto& c : t.columns) {
+            // En mode MCD, masquer les colonnes FK pures (elles deviennent des liens)
+            if (asMcd && c.isFk) continue;
+            AttributeDef ad;
+            ad.name = QString::fromStdString(c.name);
+            ad.type = QString::fromStdString(c.type);
+            ad.primaryKey = c.primaryKey;
+            ad.notNull = c.notNull;
+            ad.unique = c.unique;
+            ad.autoIncrement = c.autoIncrement;
+            ad.defaultValue = QString::fromStdString(c.defaultValue);
+            attrs.append(ad);
+        }
+
+        const QPointF initialPos(double(i % 4) * 260.0 - 300.0, double(i / 4) * 180.0 - 150.0);
+        ShapeItem* s = sc->addShapeAt(kind, initialPos, title);
+        s->attributes = attrs;
+        s->syncTextFromAttributes(title);
+        s->autoSize();
+        tableShapes.insert(keyOf(t.name), s);
+    }
+
+    // 2. Créer les liens / associations à partir des clés étrangères
+    QSet<QString> usedAssocNames;
+    for (const sqlp::Table& t : parsed.tables) {
+        ShapeItem* src = tableShapes.value(keyOf(t.name), nullptr);
+        if (!src) continue;
+        const bool isAssoc = asMcd && t.isAssociativeTable();
+
+        for (const sqlp::ForeignKey& fk : t.foreignKeys) {
+            ShapeItem* target = tableShapes.value(keyOf(fk.refTable), nullptr);
+            if (!target) continue;
+
+            if (!asMcd) {
+                auto* l = sc->addLink(src, target, true);
+                l->style = LinkStyle::Arrow;
+                if (!fk.columns.empty()) l->role = QString::fromStdString(fk.columns[0]);
+            } else if (isAssoc) {
+                sc->addLink(target, src, false, QStringLiteral("0,N"), QString());
+            } else {
+                // Créer une association binaire entre l'entité enfant et l'entité parente
+                const bool isRequired = !fk.columns.empty() && t.findColumn(fk.columns[0])
+                                        && t.findColumn(fk.columns[0])->notNull;
+                QString baseName = QStringLiteral("LIER_") + QString::fromStdString(fk.refTable).toUpper();
+                QString assocName = baseName;
+                int suffix = 2;
+                while (usedAssocNames.contains(assocName.toLower())) {
+                    assocName = baseName + QLatin1Char('_') + QString::number(suffix++);
+                }
+                usedAssocNames.insert(assocName.toLower());
+                const QPointF mid((src->x() + target->x()) * 0.5, (src->y() + target->y()) * 0.5);
+                ShapeItem* asc = sc->addShapeAt(Kind::Association, mid, assocName);
+                asc->autoSize();
+
+                auto* lChild = sc->addLink(src, asc, false, isRequired ? QStringLiteral("1,1") : QStringLiteral("0,1"), QString());
+                if (src == target) lChild->role = QStringLiteral("enfant");
+                auto* lParent = sc->addLink(target, asc, false, QStringLiteral("0,N"), QString());
+                if (src == target) lParent->role = QStringLiteral("parent");
+            }
+        }
+    }
+
+    // 3. Auto-agencer proprement (un seul état Undo)
+    const QList<ShapeItem*> all = sc->allShapes();
+    if (all.size() >= 2) {
+        std::vector<layout::Node> nodes;
+        nodes.reserve(size_t(all.size()));
+        QHash<ShapeItem*, size_t> idxMap;
+        for (int i = 0; i < all.size(); ++i) {
+            idxMap.insert(all[i], size_t(i));
+            nodes.push_back(layout::Node{all[i]->x(), all[i]->y(), all[i]->size.width(), all[i]->size.height(), 0});
+        }
+        std::vector<layout::Edge> edges;
+        for (LinkItem* l : sc->allLinks()) {
+            if (l && idxMap.contains(l->a) && idxMap.contains(l->b) && l->a != l->b) {
+                edges.push_back(layout::Edge{idxMap[l->a], idxMap[l->b], !asMcd});
+            }
+        }
+        layout::Options opts;
+        opts.spacingX = 80.0;
+        opts.spacingY = 70.0;
+        const auto placed = layout::computeAutoLayout(nodes, edges, opts);
+        const bool oldSnap = snapSuspended();
+        snapSuspended() = true;
+        for (int i = 0; i < all.size(); ++i) {
+            all[i]->setPos(qRound(placed[size_t(i)].x / 10.0) * 10.0,
+                           qRound(placed[size_t(i)].y / 10.0) * 10.0);
+        }
+        snapSuspended() = oldSnap;
+    }
+
+    sc->commit(asMcd ? QStringLiteral("Importer SQL → MCD") : QStringLiteral("Importer SQL → MPD"), before);
+    return parsed;
 }
 
 } // namespace merise

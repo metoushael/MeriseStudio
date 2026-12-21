@@ -11,6 +11,8 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 set(CORE_SOURCES
     src/core/geometry.h
     src/core/layout.h
+    src/core/sql_parser.h
+    src/core/fd.h
     src/core/icons.h
     src/core/settings.h
     src/core/settings.cpp
@@ -23,6 +25,8 @@ set(CORE_SOURCES
 set(UI_SOURCES
     src/ui/palettewidget.h
     src/ui/inspectorwidgets.h
+    src/ui/sqleditorwidget.h
+    src/ui/fddialog.h
     src/ui/settingsdialog.h
     src/ui/settingsdialog.cpp
     src/ui/aboutdialog.h
@@ -68,6 +72,12 @@ if(BUILD_TESTING)
 
     add_executable(test_layout tests/test_layout.cpp)
     add_test(NAME test_layout COMMAND test_layout)
+
+    add_executable(test_sql_parser tests/test_sql_parser.cpp)
+    add_test(NAME test_sql_parser COMMAND test_sql_parser)
+
+    add_executable(test_fd tests/test_fd.cpp)
+    add_test(NAME test_fd COMMAND test_fd)
 
     find_package(Qt6 COMPONENTS Test QUIET)
     if(Qt6Test_FOUND)

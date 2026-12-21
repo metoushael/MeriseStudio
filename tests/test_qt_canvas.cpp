@@ -369,6 +369,39 @@ private slots:
         }
         QVERIFY(sawPk);
     }
+
+    void testSqlRoundTripMpdAndMcd()
+    {
+        DiagramScene src;
+        loadExample(&src);
+        const Result pg = convert(&src, SqlDialect::PostgreSQL);
+        const Result sq = convert(&src, SqlDialect::SQLite);
+
+        // MPD mode from PostgreSQL DDL (uses ALTER TABLE ADD CONSTRAINT FOREIGN KEY)
+        DiagramScene mpd;
+        const auto r1 = importSqlToScene(&mpd, pg.sql, false);
+        QVERIFY(!r1.hasErrors());
+        QCOMPARE(mpd.allShapes().size(), 4); // CLIENT, COMMANDE, PRODUIT, CONTENIR
+        QCOMPARE(mpd.allLinks().size(), 3);
+        for (ShapeItem* s : mpd.allShapes()) QCOMPARE(s->kind, Kind::Table);
+
+        // MCD mode from SQLite DDL (uses inline FOREIGN KEY)
+        DiagramScene mcd;
+        const auto r2 = importSqlToScene(&mcd, sq.sql, true);
+        QVERIFY(!r2.hasErrors());
+        const auto mcdCheck = check(&mcd);
+        QVERIFY2(mcdCheck.errors.isEmpty(), qPrintable(mcdCheck.errors.join(QStringLiteral(" | "))));
+        QCOMPARE(shapesOf(&mcd, Kind::Entity).size(), 3);      // CLIENT, COMMANDE, PRODUIT
+        QCOMPARE(shapesOf(&mcd, Kind::Association).size(), 2); // CONTENIR + LIER_CLIENT
+    }
+
+    void testSqlImportRejectsBrokenSql()
+    {
+        DiagramScene scene;
+        const auto res = importSqlToScene(&scene, QStringLiteral("CREATE TABLE BAD (id INT, id2 INT REFERENCES NO_SUCH(x));"), false);
+        QVERIFY(res.hasErrors());
+        QVERIFY(scene.allShapes().isEmpty());
+    }
 };
 
 QTEST_MAIN(TestMeriseCanvas)
