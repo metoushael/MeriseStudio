@@ -158,9 +158,12 @@ public:
             m_box->addItem(list, title);
         };
 
-        addGroup(tr("MCD"), {
+        addGroup(tr("MCD / Merise 2"), {
             {tr("Entité"), int(Kind::Entity), tr("Glissez sur la page ou cliquez pour placer une entité (E)")},
-            {tr("Association"), int(Kind::Association), tr("Glissez sur la page ou cliquez pour placer une association (A)")},
+            {tr("Association"), int(Kind::Association), tr("Association binaire, réflexive ou ternaire (A)")},
+            {tr("Héritage (XT)"), int(Kind::Inheritance), tr("Spécialisation / généralisation (parent → sous-entités)")},
+            {tr("CIF"), int(Kind::CIF), tr("Contrainte d'intégrité fonctionnelle")},
+            {tr("Contrainte"), int(Kind::Constraint), tr("Contrainte ensembliste : X, T, XT, I, E, S")},
             {tr("Liaison"), -1, tr("Relier deux formes ou une forme à elle-même (L)")}
         });
         addGroup(tr("MLD / MPD"), {
@@ -170,8 +173,9 @@ public:
         addGroup(tr("MCT / MOT"), {
             {tr("Événement"), int(Kind::Event), tr("Événement déclencheur ou résultat")},
             {tr("Opération"), int(Kind::Operation), tr("Opération avec règles d'émission")},
+            {tr("Synchronisation"), int(Kind::Synchronization), tr("Barre de synchronisation ET / OU (MCT/MOT)")},
             {tr("Acteur / domaine"), int(Kind::Actor), tr("Acteur externe ou domaine organisationnel")},
-            {tr("Condition"), int(Kind::Decision), tr("Condition / synchronisation")},
+            {tr("Condition"), int(Kind::Decision), tr("Condition / aiguillage")},
             {tr("Flux"), -2, tr("Flux d'information orienté")}
         });
         addGroup(tr("Général"), {

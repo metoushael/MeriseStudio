@@ -246,6 +246,129 @@ private slots:
         QVERIFY(!badRep.errors.isEmpty());
         QVERIFY(!badRep.faulty.isEmpty());
     }
+
+    void testMerise2CompleteExample()
+    {
+        DiagramScene scene;
+        loadCompleteExample(&scene);
+        const Report rep = check(&scene);
+        QVERIFY2(rep.errors.isEmpty(), qPrintable(rep.errors.join(QStringLiteral(" | "))));
+
+        // Verify reflexive, ternary, and relative ID info diagnostics were emitted
+        bool sawReflexive = false, sawTernary = false, sawRelative = false;
+        for (const Issue& iss : rep.issues) {
+            if (iss.code == QStringLiteral("ASS-003")) sawReflexive = true;
+            if (iss.code == QStringLiteral("ASS-004")) sawTernary = true;
+            if (iss.code == QStringLiteral("REL-001")) sawRelative = true;
+        }
+        QVERIFY(sawReflexive);
+        QVERIFY(sawTernary);
+        QVERIFY(sawRelative);
+
+        const Result pg = convert(&scene, SqlDialect::PostgreSQL);
+        QVERIFY(pg.sql.contains(QStringLiteral("SERIAL")));
+        QVERIFY(pg.sql.contains(QStringLiteral("REFERENCES PERSONNE(id_personne)")));
+        QVERIFY(pg.sql.contains(QStringLiteral("PRIMARY KEY (id_commande, num_ligne)")));
+        QVERIFY(pg.sql.contains(QStringLiteral("id_employe_manager")));
+        QVERIFY(pg.sql.contains(QStringLiteral("CREATE TABLE LIVRER")));
+        QVERIFY(pg.sql.contains(QStringLiteral("PRIMARY KEY (id_commande, id_produit, id_entrepot)")));
+
+        const Result my = convert(&scene, SqlDialect::MySQL);
+        QVERIFY(my.sql.contains(QStringLiteral("AUTO_INCREMENT")));
+
+        const Result sq = convert(&scene, SqlDialect::SQLite);
+        QVERIFY(sq.sql.contains(QStringLiteral("AUTOINCREMENT")));
+    }
+
+    void testStructuredAttributesRoundTripV3()
+    {
+        DiagramScene scene;
+        auto* e = scene.addShapeAt(Kind::Entity, QPointF(0, 0), QStringLiteral("COMPTE"));
+        QList<AttributeDef> attrs;
+        attrs << AttributeDef{QStringLiteral("id_compte"), QStringLiteral("INT"), true, true, false, true, {}};
+        attrs << AttributeDef{QStringLiteral("email"), QStringLiteral("VARCHAR(120)"), false, true, true, false, {}};
+        attrs << AttributeDef{QStringLiteral("solde"), QStringLiteral("DECIMAL(10,2)"), false, true, false, false, QStringLiteral("0.00")};
+        scene.applyShapeStructuredProperties(e, QStringLiteral("COMPTE"), attrs, {}, QStringLiteral("Compte bancaire"),
+                                             QPointF(20, 40), e->size, false, scene.activeLayerId, true);
+
+        const QJsonObject json = scene.toJson();
+        QCOMPARE(json.value(QStringLiteral("version")).toInt(), 3);
+
+        DiagramScene loaded;
+        loaded.fromJson(json);
+        const auto shapes = loaded.allShapes();
+        QCOMPARE(shapes.size(), 1);
+        ShapeItem* re = shapes.first();
+        QCOMPARE(re->attributes.size(), 3);
+        QVERIFY(re->attributes[0].primaryKey);
+        QVERIFY(re->attributes[0].autoIncrement);
+        QVERIFY(re->attributes[1].unique);
+        QVERIFY(re->attributes[1].notNull);
+        QCOMPARE(re->attributes[2].defaultValue, QStringLiteral("0.00"));
+
+        const Result my = convert(&loaded, SqlDialect::MySQL);
+        QVERIFY(my.sql.contains(QStringLiteral("UNIQUE")));
+        QVERIFY(my.sql.contains(QStringLiteral("DEFAULT 0.00")));
+        QVERIFY(my.sql.contains(QStringLiteral("AUTO_INCREMENT")));
+    }
+
+    void testSqlReservedKeywordWarning()
+    {
+        DiagramScene scene;
+        scene.addShapeAt(Kind::Entity, QPointF(0, 0), QStringLiteral("ORDER\n#id_order : INT\ngroup : VARCHAR(40)"));
+        const Report rep = check(&scene);
+        bool sawEntityWarn = false, sawAttrWarn = false;
+        for (const Issue& iss : rep.issues) {
+            if (iss.code == QStringLiteral("SQL-001")) sawEntityWarn = true;
+            if (iss.code == QStringLiteral("SQL-002")) sawAttrWarn = true;
+        }
+        QVERIFY(sawEntityWarn);
+        QVERIFY(sawAttrWarn);
+    }
+
+    void testAutoLayoutAndUndo()
+    {
+        DiagramScene scene;
+        const bool old = snapSuspended();
+        snapSuspended() = true;
+        auto* a = scene.addShapeAt(Kind::Entity, QPointF(0, 0), QStringLiteral("A\n#id_a : INT"));
+        auto* b = scene.addShapeAt(Kind::Entity, QPointF(10, 10), QStringLiteral("B\n#id_b : INT"));
+        auto* c = scene.addShapeAt(Kind::Entity, QPointF(20, 20), QStringLiteral("C\n#id_c : INT"));
+        snapSuspended() = old;
+        scene.commit(QStringLiteral("setup"), QJsonObject());
+
+        const QPointF origA = a->pos();
+        const QPointF origB = b->pos();
+        const QPointF origC = c->pos();
+        QVERIFY(a->sceneBody().intersects(b->sceneBody()));
+
+        scene.autoLayout();
+        QVERIFY(!a->sceneBody().intersects(b->sceneBody()));
+        QVERIFY(!b->sceneBody().intersects(c->sceneBody()));
+
+        scene.undo->undo();
+        const auto afterUndo = scene.allShapes();
+        QCOMPARE(afterUndo.size(), 3);
+        bool matchedOrig = false;
+        for (ShapeItem* s : afterUndo) {
+            if (s->title() == QStringLiteral("A") && s->pos() == origA) matchedOrig = true;
+        }
+        QVERIFY(matchedOrig);
+        Q_UNUSED(origB); Q_UNUSED(origC);
+    }
+
+    void testDataDictionary()
+    {
+        DiagramScene scene;
+        loadExample(&scene);
+        const auto dict = buildDataDictionary(&scene);
+        QVERIFY(dict.size() >= 6);
+        bool sawPk = false;
+        for (const auto& entry : dict) {
+            if (entry.code == QStringLiteral("id_client") && entry.isKey) sawPk = true;
+        }
+        QVERIFY(sawPk);
+    }
 };
 
 QTEST_MAIN(TestMeriseCanvas)

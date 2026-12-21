@@ -10,6 +10,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 
 set(CORE_SOURCES
     src/core/geometry.h
+    src/core/layout.h
     src/core/icons.h
     src/core/settings.h
     src/core/settings.cpp
@@ -64,6 +65,9 @@ if(BUILD_TESTING)
 
     add_executable(test_geometry tests/test_geometry.cpp)
     add_test(NAME test_geometry COMMAND test_geometry)
+
+    add_executable(test_layout tests/test_layout.cpp)
+    add_test(NAME test_layout COMMAND test_layout)
 
     find_package(Qt6 COMPONENTS Test QUIET)
     if(Qt6Test_FOUND)

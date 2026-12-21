@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/geometry.h"
+#include "../core/layout.h"
 #include "../core/settings.h"
 #include "shapes.h"
 
@@ -100,6 +101,7 @@ public:
     void distributeSelected(geom::DistributeMode mode);
     void matchSizeSelected(geom::MatchSizeMode mode);
     void zOrderSelected(ZOrderMode mode);
+    void autoLayout();
 
     // Layers
     Layer* findLayer(const QString& id);
@@ -118,8 +120,18 @@ public:
     void applyShapeProperties(ShapeItem* s, const QString& text, const QString& description,
                               const QPointF& pos, const QSizeF& size, bool locked,
                               const QString& layerId, bool recordUndo = true);
+    void applyShapeStructuredProperties(ShapeItem* s, const QString& title,
+                                        const QList<AttributeDef>& attrs,
+                                        const QString& constraintCode,
+                                        const QString& description,
+                                        const QPointF& pos, const QSizeF& size,
+                                        bool locked, const QString& layerId,
+                                        bool recordUndo = true);
     void applyLinkProperties(LinkItem* l, const QString& la, const QString& lb, bool arrow,
                              bool recordUndo = true);
+    void applyLinkExtendedProperties(LinkItem* l, const QString& la, const QString& lb,
+                                     const QString& role, LinkStyle style, bool relative,
+                                     bool recordUndo = true);
 
     // Exports
     bool exportToPng(const QString& path); // Preserves original working PNG export

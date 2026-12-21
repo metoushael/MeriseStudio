@@ -10,13 +10,17 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QStackedWidget>
+#include <QTableWidget>
 #include <QToolButton>
 #include <QUndoView>
 #include <QVBoxLayout>
@@ -46,7 +50,10 @@ public:
         emptyLay->addStretch();
         m_stack->addWidget(emptyPage);
 
-        // Page 1: Shape properties
+        // Page 1: Shape properties (scrollable)
+        auto* shapeScroll = new QScrollArea;
+        shapeScroll->setWidgetResizable(true);
+        shapeScroll->setFrameShape(QFrame::NoFrame);
         auto* shapePage = new QWidget;
         auto* sLay = new QVBoxLayout(shapePage);
         sLay->setContentsMargins(2, 2, 2, 2);
@@ -56,17 +63,80 @@ public:
         m_shapeKindLabel->setStyleSheet(QStringLiteral("font-weight:700;"));
         sLay->addWidget(m_shapeKindLabel);
 
-        auto* contentBox = new QGroupBox(tr("Contenu"));
-        auto* cLay = new QVBoxLayout(contentBox);
+        // Structured Merise editor (Entity / Association / Table) — zero syntax needed!
+        m_structuredBox = new QGroupBox(tr("Modèle & Attributs"));
+        auto* stLay = new QVBoxLayout(m_structuredBox);
+        auto* titleRow = new QHBoxLayout;
+        titleRow->addWidget(new QLabel(tr("Nom :")));
+        m_shapeTitle = new QLineEdit;
+        m_shapeTitle->setPlaceholderText(tr("Ex. CLIENT, PASSER…"));
+        titleRow->addWidget(m_shapeTitle, 1);
+        stLay->addLayout(titleRow);
+
+        m_attrTable = new QTableWidget(0, 7);
+        m_attrTable->setHorizontalHeaderLabels({
+            tr("Attribut"), tr("Type"), tr("PK"), tr("NN"), tr("UQ"), tr("AI"), tr("Défaut")
+        });
+        m_attrTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+        m_attrTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        for (int c = 2; c <= 5; ++c) {
+            m_attrTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::Fixed);
+            m_attrTable->setColumnWidth(c, 28);
+        }
+        m_attrTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+        m_attrTable->verticalHeader()->setVisible(false);
+        m_attrTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        m_attrTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        m_attrTable->setMinimumHeight(140);
+        m_attrTable->setMaximumHeight(240);
+        stLay->addWidget(m_attrTable);
+
+        auto* attrBtns = new QHBoxLayout;
+        m_btnAddAttr = new QPushButton(tr("+ Attribut"));
+        m_btnDelAttr = new QPushButton(tr("Suppr."));
+        m_btnAttrUp  = new QToolButton; m_btnAttrUp->setText(QStringLiteral("↑"));
+        m_btnAttrDn  = new QToolButton; m_btnAttrDn->setText(QStringLiteral("↓"));
+        attrBtns->addWidget(m_btnAddAttr);
+        attrBtns->addWidget(m_btnDelAttr);
+        attrBtns->addWidget(m_btnAttrUp);
+        attrBtns->addWidget(m_btnAttrDn);
+        stLay->addLayout(attrBtns);
+        sLay->addWidget(m_structuredBox);
+
+        // Constraint / Inheritance selector
+        m_constraintBox = new QGroupBox(tr("Contrainte Merise 2"));
+        auto* cstLay = new QVBoxLayout(m_constraintBox);
+        m_constraintCombo = new QComboBox;
+        m_constraintCombo->setEditable(true);
+        m_constraintCombo->addItems({
+            QStringLiteral("XT"), QStringLiteral("X"), QStringLiteral("T"),
+            QStringLiteral("I"), QStringLiteral("E"), QStringLiteral("S")
+        });
+        cstLay->addWidget(m_constraintCombo);
+        auto* cstHint = new QLabel(tr("XT : exclusion + totalité (partition)\n"
+                                      "X : exclusion · T : totalité\n"
+                                      "I : inclusion · E : égalité · S : simultanéité"));
+        cstHint->setWordWrap(true);
+        cstHint->setStyleSheet(QStringLiteral("font-size:11px; color:gray;"));
+        cstLay->addWidget(cstHint);
+        sLay->addWidget(m_constraintBox);
+
+        // Free text content (Events / Operations / Sync / Text / Notes)
+        m_contentBox = new QGroupBox(tr("Contenu"));
+        auto* cLay = new QVBoxLayout(m_contentBox);
         m_shapeText = new QPlainTextEdit;
-        m_shapeText->setMinimumHeight(96);
-        m_shapeText->setPlaceholderText(tr("1re ligne : titre\nLignes suivantes : attributs (# = identifiant)"));
+        m_shapeText->setMinimumHeight(80);
+        m_shapeText->setPlaceholderText(tr("1re ligne : titre\nLignes suivantes : détails"));
         cLay->addWidget(m_shapeText);
+        sLay->addWidget(m_contentBox);
+
+        auto* descBox = new QGroupBox(tr("Notes pédagogiques"));
+        auto* dLay = new QVBoxLayout(descBox);
         m_shapeDesc = new QPlainTextEdit;
         m_shapeDesc->setMaximumHeight(64);
-        m_shapeDesc->setPlaceholderText(tr("Description / notes pédagogiques…"));
-        cLay->addWidget(m_shapeDesc);
-        sLay->addWidget(contentBox);
+        m_shapeDesc->setPlaceholderText(tr("Description / règles de gestion…"));
+        dLay->addWidget(m_shapeDesc);
+        sLay->addWidget(descBox);
 
         auto* geomBox = new QGroupBox(tr("Position & Taille"));
         auto* gForm = new QFormLayout(geomBox);
@@ -94,9 +164,10 @@ public:
         m_btnApplyShape->setDefault(true);
         sLay->addWidget(m_btnApplyShape);
         sLay->addStretch();
-        m_stack->addWidget(shapePage);
+        shapeScroll->setWidget(shapePage);
+        m_stack->addWidget(shapeScroll);
 
-        // Page 2: Link properties
+        // Page 2: Link properties (extended Merise 2)
         auto* linkPage = new QWidget;
         auto* lLay = new QVBoxLayout(linkPage);
         lLay->setContentsMargins(2, 2, 2, 2);
@@ -107,16 +178,27 @@ public:
         m_linkTitle->setWordWrap(true);
         lLay->addWidget(m_linkTitle);
 
-        auto* linkBox = new QGroupBox(tr("Cardinalités"));
+        auto* linkBox = new QGroupBox(tr("Cardinalités & Sémantique"));
         auto* lf = new QFormLayout(linkBox);
         const QStringList cards{QString(), QStringLiteral("0,1"), QStringLiteral("1,1"),
                                 QStringLiteral("0,N"), QStringLiteral("1,N")};
         m_cardA = new QComboBox; m_cardA->setEditable(true); m_cardA->addItems(cards);
         m_cardB = new QComboBox; m_cardB->setEditable(true); m_cardB->addItems(cards);
-        m_linkArrow = new QCheckBox(tr("Afficher une flèche"));
+        m_linkRole = new QLineEdit;
+        m_linkRole->setPlaceholderText(tr("Ex. manager, subordonné…"));
+        m_linkStyle = new QComboBox;
+        m_linkStyle->addItem(tr("Standard"), int(LinkStyle::Standard));
+        m_linkStyle->addItem(tr("Flèche orientée"), int(LinkStyle::Arrow));
+        m_linkStyle->addItem(tr("Pointillés"), int(LinkStyle::Dashed));
+        m_linkStyle->addItem(tr("Héritage (triangle)"), int(LinkStyle::Inheritance));
+        m_linkStyle->addItem(tr("Identifiant relatif (||)"), int(LinkStyle::Relative));
+        m_linkStyle->addItem(tr("CIF"), int(LinkStyle::Cif));
+        m_linkRelative = new QCheckBox(tr("Identifiant relatif (entité faible)"));
         lf->addRow(tr("Côté A :"), m_cardA);
         lf->addRow(tr("Côté B :"), m_cardB);
-        lf->addRow(m_linkArrow);
+        lf->addRow(tr("Rôle :"), m_linkRole);
+        lf->addRow(tr("Style :"), m_linkStyle);
+        lf->addRow(m_linkRelative);
         lLay->addWidget(linkBox);
 
         m_btnApplyLink = new QPushButton(tr("Appliquer"));
@@ -126,6 +208,15 @@ public:
 
         // Signals
         connect(m_btnApplyShape, &QPushButton::clicked, this, &PropertiesPanel::applyShape);
+        connect(m_btnAddAttr, &QPushButton::clicked, this, [this]() {
+            appendAttrRow(AttributeDef{tr("nouvel_attribut"), QStringLiteral("VARCHAR(100)"), false, false, false, false, {}});
+        });
+        connect(m_btnDelAttr, &QPushButton::clicked, this, [this]() {
+            const int r = m_attrTable->currentRow();
+            if (r >= 0) m_attrTable->removeRow(r);
+        });
+        connect(m_btnAttrUp, &QToolButton::clicked, this, [this]() { moveAttrRow(-1); });
+        connect(m_btnAttrDn, &QToolButton::clicked, this, [this]() { moveAttrRow(1); });
         connect(m_btnAutoSize, &QPushButton::clicked, this, [this]() {
             if (!m_scene || !m_currentShape) return;
             m_scene->resetAutoSizeSelected();
@@ -144,8 +235,21 @@ public:
         connect(m_cardB, &QComboBox::currentTextChanged, this, [this](const QString&) {
             if (!m_updating) applyLink();
         });
-        connect(m_linkArrow, &QCheckBox::toggled, this, [this](bool) {
+        connect(m_linkStyle, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
             if (!m_updating) applyLink();
+        });
+        connect(m_linkRelative, &QCheckBox::toggled, this, [this](bool on) {
+            if (m_updating) return;
+            if (on) {
+                const int idx = m_linkStyle->findData(int(LinkStyle::Relative));
+                if (idx >= 0) {
+                    m_updating = true;
+                    m_linkStyle->setCurrentIndex(idx);
+                    if (m_cardA->currentText().trimmed().isEmpty()) m_cardA->setCurrentText(QStringLiteral("1,1"));
+                    m_updating = false;
+                }
+            }
+            applyLink();
         });
     }
 
@@ -184,7 +288,26 @@ public slots:
         if (shapes.size() == 1 && links.isEmpty()) {
             m_currentShape = shapes.first();
             m_shapeKindLabel->setText(QStringLiteral("%1 (#%2)").arg(kindLabel(m_currentShape->kind)).arg(m_currentShape->uid));
-            m_shapeText->setPlainText(m_currentShape->text);
+
+            const bool isStruct = m_currentShape->supportsStructuredAttrs();
+            const bool isConstraint = (m_currentShape->kind == Kind::Inheritance || m_currentShape->kind == Kind::Constraint);
+            m_structuredBox->setVisible(isStruct);
+            m_constraintBox->setVisible(isConstraint);
+            m_contentBox->setVisible(!isStruct && !isConstraint);
+
+            if (isStruct) {
+                m_shapeTitle->setText(m_currentShape->title());
+                if (m_currentShape->attributes.isEmpty()) m_currentShape->syncAttributesFromText();
+                m_attrTable->setRowCount(0);
+                for (const auto& a : m_currentShape->attributes) appendAttrRow(a);
+            } else if (isConstraint) {
+                m_constraintCombo->setCurrentText(m_currentShape->constraintCode.isEmpty()
+                    ? m_currentShape->text.trimmed().toUpper()
+                    : m_currentShape->constraintCode);
+            } else {
+                m_shapeText->setPlainText(m_currentShape->text);
+            }
+
             m_shapeDesc->setPlainText(m_currentShape->description);
             m_posX->setValue(m_currentShape->x());
             m_posY->setValue(m_currentShape->y());
@@ -210,7 +333,10 @@ public slots:
                 : tr("Liaison : %1 ↔ %2").arg(aName, bName));
             m_cardA->setCurrentText(m_currentLink->la);
             m_cardB->setCurrentText(m_currentLink->lb);
-            m_linkArrow->setChecked(m_currentLink->arrow);
+            m_linkRole->setText(m_currentLink->role);
+            const int stIdx = m_linkStyle->findData(int(m_currentLink->style));
+            m_linkStyle->setCurrentIndex(stIdx >= 0 ? stIdx : 0);
+            m_linkRelative->setChecked(m_currentLink->relative);
             m_stack->setCurrentIndex(2);
         } else if (shapes.size() + links.size() > 1) {
             m_summaryLabel->setText(
@@ -246,6 +372,16 @@ private:
     QLabel* m_summaryLabel = nullptr;
 
     QLabel* m_shapeKindLabel = nullptr;
+    QGroupBox* m_structuredBox = nullptr;
+    QLineEdit* m_shapeTitle = nullptr;
+    QTableWidget* m_attrTable = nullptr;
+    QPushButton* m_btnAddAttr = nullptr;
+    QPushButton* m_btnDelAttr = nullptr;
+    QToolButton* m_btnAttrUp = nullptr;
+    QToolButton* m_btnAttrDn = nullptr;
+    QGroupBox* m_constraintBox = nullptr;
+    QComboBox* m_constraintCombo = nullptr;
+    QGroupBox* m_contentBox = nullptr;
     QPlainTextEdit* m_shapeText = nullptr;
     QPlainTextEdit* m_shapeDesc = nullptr;
     QDoubleSpinBox* m_posX = nullptr;
@@ -260,7 +396,9 @@ private:
     QLabel* m_linkTitle = nullptr;
     QComboBox* m_cardA = nullptr;
     QComboBox* m_cardB = nullptr;
-    QCheckBox* m_linkArrow = nullptr;
+    QLineEdit* m_linkRole = nullptr;
+    QComboBox* m_linkStyle = nullptr;
+    QCheckBox* m_linkRelative = nullptr;
     QPushButton* m_btnApplyLink = nullptr;
 
     static QDoubleSpinBox* makeSpin(double minV, double maxV)
@@ -272,31 +410,111 @@ private:
         return sp;
     }
 
+    void appendAttrRow(const AttributeDef& a)
+    {
+        const int r = m_attrTable->rowCount();
+        m_attrTable->insertRow(r);
+        m_attrTable->setItem(r, 0, new QTableWidgetItem(a.name));
+
+        auto* typeCombo = new QComboBox;
+        typeCombo->setEditable(true);
+        typeCombo->addItems(commonSqlTypes());
+        typeCombo->setCurrentText(a.type.isEmpty() ? QStringLiteral("VARCHAR(100)") : a.type);
+        m_attrTable->setCellWidget(r, 1, typeCombo);
+
+        auto addCheck = [&](int col, bool val) {
+            auto* cb = new QCheckBox;
+            cb->setChecked(val);
+            auto* w = new QWidget;
+            auto* l = new QHBoxLayout(w);
+            l->setContentsMargins(0, 0, 0, 0);
+            l->setAlignment(Qt::AlignCenter);
+            l->addWidget(cb);
+            m_attrTable->setCellWidget(r, col, w);
+        };
+        addCheck(2, a.primaryKey);
+        addCheck(3, a.notNull);
+        addCheck(4, a.unique);
+        addCheck(5, a.autoIncrement);
+        m_attrTable->setItem(r, 6, new QTableWidgetItem(a.defaultValue));
+    }
+
+    QList<AttributeDef> readAttrRows() const
+    {
+        QList<AttributeDef> out;
+        for (int r = 0; r < m_attrTable->rowCount(); ++r) {
+            AttributeDef a;
+            if (auto* it = m_attrTable->item(r, 0)) a.name = it->text().trimmed();
+            if (a.name.isEmpty()) continue;
+            if (auto* cb = qobject_cast<QComboBox*>(m_attrTable->cellWidget(r, 1))) {
+                a.type = cb->currentText().trimmed();
+            }
+            auto readCheck = [&](int col) {
+                if (auto* w = m_attrTable->cellWidget(r, col)) {
+                    if (auto* ck = w->findChild<QCheckBox*>()) return ck->isChecked();
+                }
+                return false;
+            };
+            a.primaryKey    = readCheck(2);
+            a.notNull       = readCheck(3);
+            a.unique        = readCheck(4);
+            a.autoIncrement = readCheck(5);
+            if (auto* it = m_attrTable->item(r, 6)) a.defaultValue = it->text().trimmed();
+            out.append(a);
+        }
+        return out;
+    }
+
+    void moveAttrRow(int delta)
+    {
+        const int r = m_attrTable->currentRow();
+        if (r < 0) return;
+        const int nr = r + delta;
+        if (nr < 0 || nr >= m_attrTable->rowCount()) return;
+        QList<AttributeDef> list = readAttrRows();
+        if (r >= list.size() || nr >= list.size()) return;
+        list.swapItemsAt(r, nr);
+        m_attrTable->setRowCount(0);
+        for (const auto& a : list) appendAttrRow(a);
+        m_attrTable->selectRow(nr);
+    }
+
     void applyShape()
     {
         if (!m_scene || !m_currentShape || m_updating) return;
-        const QString text = m_shapeText->toPlainText().trimmed();
-        if (text.isEmpty()) return;
         const QString layerId = m_shapeLayer->currentData().toString();
-        m_scene->applyShapeProperties(
-            m_currentShape,
-            text,
-            m_shapeDesc->toPlainText(),
-            QPointF(m_posX->value(), m_posY->value()),
-            QSizeF(m_sizeW->value(), m_sizeH->value()),
-            m_shapeLocked->isChecked(),
-            layerId,
-            true);
+        const QPointF pos(m_posX->value(), m_posY->value());
+        const QSizeF sz(m_sizeW->value(), m_sizeH->value());
+        const bool locked = m_shapeLocked->isChecked();
+        const QString desc = m_shapeDesc->toPlainText();
+
+        if (m_currentShape->supportsStructuredAttrs()) {
+            const QString title = m_shapeTitle->text().trimmed();
+            if (title.isEmpty()) return;
+            m_scene->applyShapeStructuredProperties(
+                m_currentShape, title, readAttrRows(), QString(), desc, pos, sz, locked, layerId, true);
+        } else if (m_currentShape->kind == Kind::Inheritance || m_currentShape->kind == Kind::Constraint) {
+            const QString cc = m_constraintCombo->currentText().trimmed().toUpper();
+            m_scene->applyShapeStructuredProperties(
+                m_currentShape, cc, {}, cc, desc, pos, sz, locked, layerId, true);
+        } else {
+            const QString text = m_shapeText->toPlainText().trimmed();
+            if (text.isEmpty()) return;
+            m_scene->applyShapeProperties(m_currentShape, text, desc, pos, sz, locked, layerId, true);
+        }
     }
 
     void applyLink()
     {
         if (!m_scene || !m_currentLink || m_updating) return;
-        m_scene->applyLinkProperties(
+        const auto style = LinkStyle(m_linkStyle->currentData().toInt());
+        m_scene->applyLinkExtendedProperties(
             m_currentLink,
             m_cardA->currentText(),
             m_cardB->currentText(),
-            m_linkArrow->isChecked(),
+            m_linkRole->text(),
+            style,
+            m_linkRelative->isChecked(),
             true);
     }
 };

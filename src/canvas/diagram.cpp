@@ -235,6 +235,12 @@ QJsonObject DiagramScene::toJson() const
         o[QStringLiteral("cs")] = s->customSized;
         o[QStringLiteral("t")] = s->text;
         o[QStringLiteral("desc")] = s->description;
+        if (!s->constraintCode.isEmpty()) o[QStringLiteral("cc")] = s->constraintCode;
+        if (s->supportsStructuredAttrs() && !s->attributes.isEmpty()) {
+            QJsonArray attrArr;
+            for (const auto& a : s->attributes) attrArr.append(a.toJson());
+            o[QStringLiteral("attrs")] = attrArr;
+        }
         o[QStringLiteral("layer")] = s->layerId;
         o[QStringLiteral("group")] = s->groupId;
         o[QStringLiteral("lock")] = s->locked;
@@ -252,6 +258,9 @@ QJsonObject DiagramScene::toJson() const
         o[QStringLiteral("b")] = ib;
         o[QStringLiteral("la")] = l->la;
         o[QStringLiteral("lb")] = l->lb;
+        if (!l->role.isEmpty()) o[QStringLiteral("role")] = l->role;
+        o[QStringLiteral("style")] = int(l->style);
+        if (l->relative) o[QStringLiteral("rel")] = true;
         o[QStringLiteral("arrow")] = l->arrow;
         o[QStringLiteral("layer")] = l->layerId;
         o[QStringLiteral("lock")] = l->locked;
@@ -261,7 +270,7 @@ QJsonObject DiagramScene::toJson() const
 
     QJsonObject root;
     root[QStringLiteral("app")] = QStringLiteral("MeriseStudio");
-    root[QStringLiteral("version")] = 2;
+    root[QStringLiteral("version")] = 3;
     root[QStringLiteral("activeLayer")] = activeLayerId;
     root[QStringLiteral("layers")] = layerArr;
     root[QStringLiteral("shapes")] = sh;
@@ -303,9 +312,22 @@ void DiagramScene::fromJson(const QJsonObject& obj)
         const int assignedUid = uid > 0 ? uid : nextUid();
         maxUid = qMax(maxUid, assignedUid);
 
-        auto* s = new ShapeItem(Kind(qBound(0, j.value(QStringLiteral("k")).toInt(0), int(Kind::Text))),
+        auto* s = new ShapeItem(Kind(qBound(0, j.value(QStringLiteral("k")).toInt(0), int(Kind::Constraint))),
                                 j.value(QStringLiteral("t")).toString(),
                                 assignedUid);
+        if (j.contains(QStringLiteral("cc"))) {
+            s->setConstraintCode(j.value(QStringLiteral("cc")).toString());
+        }
+        if (j.contains(QStringLiteral("attrs")) && s->supportsStructuredAttrs()) {
+            QList<AttributeDef> parsed;
+            const QJsonArray attrArr = j.value(QStringLiteral("attrs")).toArray();
+            for (const QJsonValue& av : attrArr) parsed.append(AttributeDef::fromJson(av.toObject()));
+            if (!parsed.isEmpty()) {
+                s->attributes = parsed;
+                s->syncTextFromAttributes(s->title());
+                s->autoSize();
+            }
+        }
         if (j.value(QStringLiteral("cs")).toBool(false)) {
             const qreal w = j.value(QStringLiteral("w")).toDouble(s->size.width());
             const qreal h = j.value(QStringLiteral("h")).toDouble(s->size.height());
@@ -334,6 +356,11 @@ void DiagramScene::fromJson(const QJsonObject& obj)
         auto* l = new LinkItem(shapeList[a], shapeList[b], j.value(QStringLiteral("arrow")).toBool(false));
         l->la = j.value(QStringLiteral("la")).toString();
         l->lb = j.value(QStringLiteral("lb")).toString();
+        l->role = j.value(QStringLiteral("role")).toString();
+        if (j.contains(QStringLiteral("style"))) {
+            l->style = LinkStyle(qBound(0, j.value(QStringLiteral("style")).toInt(0), int(LinkStyle::Cif)));
+        }
+        l->relative = j.value(QStringLiteral("rel")).toBool(false);
         const QString lid = j.value(QStringLiteral("layer")).toString(QStringLiteral("default"));
         l->layerId = findLayer(lid) ? lid : layers.first().id;
         l->locked = j.value(QStringLiteral("lock")).toBool(false);
@@ -365,6 +392,12 @@ QJsonObject DiagramScene::selectionToJson() const
         o[QStringLiteral("cs")] = s->customSized;
         o[QStringLiteral("t")] = s->text;
         o[QStringLiteral("desc")] = s->description;
+        if (!s->constraintCode.isEmpty()) o[QStringLiteral("cc")] = s->constraintCode;
+        if (s->supportsStructuredAttrs() && !s->attributes.isEmpty()) {
+            QJsonArray attrArr;
+            for (const auto& a : s->attributes) attrArr.append(a.toJson());
+            o[QStringLiteral("attrs")] = attrArr;
+        }
         o[QStringLiteral("group")] = s->groupId;
         o[QStringLiteral("z")] = s->zValue();
         sh.append(o);
@@ -377,6 +410,9 @@ QJsonObject DiagramScene::selectionToJson() const
         o[QStringLiteral("b")] = idxMap[l->b];
         o[QStringLiteral("la")] = l->la;
         o[QStringLiteral("lb")] = l->lb;
+        if (!l->role.isEmpty()) o[QStringLiteral("role")] = l->role;
+        o[QStringLiteral("style")] = int(l->style);
+        if (l->relative) o[QStringLiteral("rel")] = true;
         o[QStringLiteral("arrow")] = l->arrow;
         ln.append(o);
     }
@@ -402,9 +438,23 @@ void DiagramScene::pasteFromJson(const QJsonObject& obj, const QPointF& offset)
 
     for (const QJsonValue& v : sh) {
         const QJsonObject j = v.toObject();
-        auto* s = new ShapeItem(Kind(qBound(0, j.value(QStringLiteral("k")).toInt(0), int(Kind::Text))),
+        auto* s = new ShapeItem(Kind(qBound(0, j.value(QStringLiteral("k")).toInt(0), int(Kind::Constraint))),
                                 j.value(QStringLiteral("t")).toString(),
                                 nextUid());
+        if (j.contains(QStringLiteral("cc"))) {
+            s->setConstraintCode(j.value(QStringLiteral("cc")).toString());
+        }
+        if (j.contains(QStringLiteral("attrs")) && s->supportsStructuredAttrs()) {
+            QList<AttributeDef> parsed;
+            for (const QJsonValue& av : j.value(QStringLiteral("attrs")).toArray()) {
+                parsed.append(AttributeDef::fromJson(av.toObject()));
+            }
+            if (!parsed.isEmpty()) {
+                s->attributes = parsed;
+                s->syncTextFromAttributes(s->title());
+                s->autoSize();
+            }
+        }
         if (j.value(QStringLiteral("cs")).toBool(false)) {
             s->size = QSizeF(j.value(QStringLiteral("w")).toDouble(s->size.width()),
                              j.value(QStringLiteral("h")).toDouble(s->size.height()));
@@ -436,6 +486,11 @@ void DiagramScene::pasteFromJson(const QJsonObject& obj, const QPointF& offset)
         auto* l = new LinkItem(created[a], created[b], j.value(QStringLiteral("arrow")).toBool(false));
         l->la = j.value(QStringLiteral("la")).toString();
         l->lb = j.value(QStringLiteral("lb")).toString();
+        l->role = j.value(QStringLiteral("role")).toString();
+        if (j.contains(QStringLiteral("style"))) {
+            l->style = LinkStyle(qBound(0, j.value(QStringLiteral("style")).toInt(0), int(LinkStyle::Cif)));
+        }
+        l->relative = j.value(QStringLiteral("rel")).toBool(false);
         l->layerId = activeLayerId;
         addItem(l);
         l->setSelected(true);
@@ -724,6 +779,51 @@ void DiagramScene::zOrderSelected(ZOrderMode mode)
     commit(tr("Ordre de superposition"), before);
 }
 
+void DiagramScene::autoLayout()
+{
+    const QList<ShapeItem*> shapes = allShapes();
+    if (shapes.size() < 2) {
+        emit statusMessage(tr("Il faut au moins 2 formes pour auto-agencer le schéma."));
+        return;
+    }
+    const QJsonObject before = toJson();
+
+    std::vector<layout::Node> nodes;
+    nodes.reserve(size_t(shapes.size()));
+    QHash<ShapeItem*, size_t> idxMap;
+    for (int i = 0; i < shapes.size(); ++i) {
+        ShapeItem* s = shapes[i];
+        idxMap.insert(s, size_t(i));
+        nodes.push_back(layout::Node{s->x(), s->y(), s->size.width(), s->size.height(),
+                                     s->kind == Kind::Inheritance ? 1 : 0});
+    }
+
+    std::vector<layout::Edge> edges;
+    for (LinkItem* l : allLinks()) {
+        if (!l || !idxMap.contains(l->a) || !idxMap.contains(l->b) || l->a == l->b) continue;
+        const bool directed = (l->style == LinkStyle::Inheritance || l->arrow
+                               || l->a->kind == Kind::Inheritance || l->b->kind == Kind::Inheritance);
+        edges.push_back(layout::Edge{idxMap[l->a], idxMap[l->b], directed});
+    }
+
+    layout::Options opts;
+    opts.spacingX = 80.0;
+    opts.spacingY = 70.0;
+    const auto placed = layout::computeAutoLayout(nodes, edges, opts);
+
+    const bool oldSnap = snapSuspended();
+    snapSuspended() = true;
+    for (int i = 0; i < shapes.size(); ++i) {
+        if (!shapes[i]->locked) {
+            shapes[i]->setPos(qRound(placed[size_t(i)].x / 10.0) * 10.0,
+                              qRound(placed[size_t(i)].y / 10.0) * 10.0);
+        }
+    }
+    snapSuspended() = oldSnap;
+    commit(tr("Auto-agencer"), before);
+    emit statusMessage(tr("Schéma réorganisé automatiquement (%1 formes).").arg(shapes.size()));
+}
+
 // ---------------------------------------------------------------- Layers
 Layer* DiagramScene::findLayer(const QString& id)
 {
@@ -845,6 +945,8 @@ void DiagramScene::applyShapeProperties(ShapeItem* s, const QString& text, const
     s->aboutToChange();
     for (LinkItem* l : s->links) if (l) l->aboutToChange();
     s->text = text;
+    if (s->supportsStructuredAttrs()) s->syncAttributesFromText();
+    if (s->kind == Kind::Inheritance || s->kind == Kind::Constraint) s->constraintCode = text.trimmed().toUpper();
     s->description = description;
     const QSizeF minSz = s->minimumSize();
     if (size != s->size) {
@@ -874,6 +976,69 @@ void DiagramScene::applyLinkProperties(LinkItem* l, const QString& la, const QSt
     l->la = la.trimmed();
     l->lb = lb.trimmed();
     l->arrow = arrow;
+    l->update();
+    if (recordUndo) commit(tr("Modifier la liaison"), before);
+    else emit modelChanged();
+}
+
+void DiagramScene::applyShapeStructuredProperties(ShapeItem* s, const QString& title,
+                                                  const QList<AttributeDef>& attrs,
+                                                  const QString& constraintCode,
+                                                  const QString& description,
+                                                  const QPointF& pos, const QSizeF& size,
+                                                  bool locked, const QString& layerId,
+                                                  bool recordUndo)
+{
+    if (!s) return;
+    const QJsonObject before = recordUndo ? toJson() : QJsonObject();
+    s->aboutToChange();
+    for (LinkItem* l : s->links) if (l) l->aboutToChange();
+
+    const QString prevText = s->text;
+    s->description = description;
+    if (s->kind == Kind::Inheritance || s->kind == Kind::Constraint) {
+        s->setConstraintCode(constraintCode);
+    } else if (s->supportsStructuredAttrs()) {
+        s->attributes = attrs;
+        s->syncTextFromAttributes(title);
+    } else {
+        s->text = title.trimmed().isEmpty() ? s->text : title;
+    }
+
+    const QSizeF minSz = s->minimumSize();
+    if (size != s->size) {
+        s->size = QSizeF(qMax(minSz.width(), size.width()), qMax(minSz.height(), size.height()));
+        s->customSized = true;
+    } else if (s->text != prevText && !s->customSized) {
+        s->autoSize();
+    }
+
+    const bool oldSnap = snapSuspended();
+    snapSuspended() = true;
+    s->setPos(pos);
+    snapSuspended() = oldSnap;
+    s->setLocked(locked);
+    if (findLayer(layerId)) s->layerId = layerId;
+    applyLayerStates();
+    s->update();
+    for (LinkItem* l : s->links) if (l) l->update();
+    if (recordUndo) commit(tr("Modifier les propriétés"), before);
+    else emit modelChanged();
+}
+
+void DiagramScene::applyLinkExtendedProperties(LinkItem* l, const QString& la, const QString& lb,
+                                               const QString& role, LinkStyle style, bool relative,
+                                               bool recordUndo)
+{
+    if (!l) return;
+    const QJsonObject before = recordUndo ? toJson() : QJsonObject();
+    l->aboutToChange();
+    l->la = la.trimmed();
+    l->lb = lb.trimmed();
+    l->role = role.trimmed();
+    l->style = style;
+    l->relative = relative;
+    l->arrow = (style == LinkStyle::Arrow || style == LinkStyle::Inheritance);
     l->update();
     if (recordUndo) commit(tr("Modifier la liaison"), before);
     else emit modelChanged();
@@ -1319,8 +1484,15 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* e)
             hitLink->setSelected(true);
         }
         menu.addAction(tr("Modifier les cardinalités…"), [this, hitLink] { editLinkDialog(hitLink); });
+        menu.addAction(hitLink->relative ? tr("Retirer l'identifiant relatif (1,1)") : tr("Marquer identifiant relatif (1,1)"), [this, hitLink] {
+            applyLinkExtendedProperties(hitLink, hitLink->la, hitLink->lb, hitLink->role,
+                                        hitLink->relative ? LinkStyle::Standard : LinkStyle::Relative,
+                                        !hitLink->relative, true);
+        });
         menu.addAction(hitLink->arrow ? tr("Retirer la flèche") : tr("Afficher une flèche"), [this, hitLink] {
-            applyLinkProperties(hitLink, hitLink->la, hitLink->lb, !hitLink->arrow, true);
+            applyLinkExtendedProperties(hitLink, hitLink->la, hitLink->lb, hitLink->role,
+                                        hitLink->arrow ? LinkStyle::Standard : LinkStyle::Arrow,
+                                        hitLink->relative, true);
         });
         menu.addSeparator();
         menu.addAction(tr("Supprimer la liaison"), [this] { removeSelected(); });
@@ -1329,7 +1501,9 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* e)
         menu.addAction(tr("Coller"), [this] { paste(); });
         menu.addSeparator();
         QMenu* ins = menu.addMenu(tr("Insérer ici"));
-        const Kind kinds[] = {Kind::Entity, Kind::Association, Kind::Table, Kind::Event, Kind::Operation, Kind::Actor, Kind::Text};
+        const Kind kinds[] = {Kind::Entity, Kind::Association, Kind::Inheritance, Kind::CIF,
+                              Kind::Constraint, Kind::Table, Kind::Event, Kind::Operation,
+                              Kind::Synchronization, Kind::Actor, Kind::Text};
         for (Kind k : kinds) {
             ins->addAction(kindLabel(k), [this, k, pt] {
                 const QJsonObject before = toJson();
@@ -1499,17 +1673,25 @@ void DiagramScene::editShapeDialog(ShapeItem* s)
 {
     if (!s) return;
     bool ok = false;
+    const QString hint = (s->kind == Kind::Inheritance || s->kind == Kind::Constraint)
+        ? tr("Code de contrainte Merise : XT, X, T, I, E, S (ou libre)")
+        : tr("1re ligne = titre, puis une ligne par attribut.\n"
+             "Préfixe « # » = identifiant souligné. Exemple : #id_client : INT");
     const QString t = QInputDialog::getMultiLineText(
         dlgParent(),
         tr("Modifier : %1").arg(kindLabel(s->kind)),
-        tr("1re ligne = titre, puis une ligne par attribut.\n"
-           "Préfixe « # » = identifiant souligné. Exemple : #id_client : INT"),
+        hint,
         s->text,
         &ok);
     if (!ok || t.trimmed().isEmpty()) return;
     const QJsonObject before = toJson();
+    s->aboutToChange();
     for (LinkItem* l : s->links) if (l) l->aboutToChange();
     s->text = t.trimmed();
+    if (s->supportsStructuredAttrs()) s->syncAttributesFromText();
+    if (s->kind == Kind::Inheritance || s->kind == Kind::Constraint) {
+        s->setConstraintCode(t.trimmed());
+    }
     if (!s->customSized) s->autoSize();
     s->update();
     for (LinkItem* l : s->links) if (l) l->update();
@@ -1687,7 +1869,7 @@ void DiagramView::dragMoveEvent(QDragMoveEvent* e)
         const QByteArray raw = e->mimeData()->data(QString::fromLatin1(kShapeMimeType));
         int id = raw.toInt();
         if (m_scene && id >= 0) {
-            m_scene->setDropPreview(true, Kind(qBound(0, id, int(Kind::Text))),
+            m_scene->setDropPreview(true, Kind(qBound(0, id, int(Kind::Constraint))),
                                     mapToScene(e->position().toPoint()));
         }
         e->acceptProposedAction();
@@ -1710,7 +1892,7 @@ void DiagramView::dropEvent(QDropEvent* e)
         const QPointF pt = mapToScene(e->position().toPoint());
         if (id >= 0) {
             const QJsonObject before = m_scene->toJson();
-            ShapeItem* s = m_scene->addShapeAt(Kind(qBound(0, id, int(Kind::Text))), pt);
+            ShapeItem* s = m_scene->addShapeAt(Kind(qBound(0, id, int(Kind::Constraint))), pt);
             m_scene->commit(tr("Insérer %1").arg(kindLabel(s->kind)), before);
             m_scene->clearSelection();
             s->setSelected(true);

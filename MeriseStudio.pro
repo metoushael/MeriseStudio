@@ -6,6 +6,7 @@ TEMPLATE  = app
 INCLUDEPATH += .
 
 HEADERS  += src/core/geometry.h \
+            src/core/layout.h \
             src/core/icons.h \
             src/core/settings.h \
             src/core/merise.h \

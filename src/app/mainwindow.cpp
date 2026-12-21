@@ -15,13 +15,18 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTableWidget>
+#include <QTextStream>
 #include <QTime>
 #include <QUuid>
 #include <QVBoxLayout>
@@ -589,10 +594,14 @@ void MainWindow::buildMenusAndToolbar()
     mIns->addSeparator();
     mIns->addAction(aInsEnt);
     mIns->addAction(aInsAsc);
+    mIns->addAction(tr("Héritage (XT)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Inheritance); });
+    mIns->addAction(tr("CIF (contrainte fonctionnelle)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::CIF); });
+    mIns->addAction(tr("Contrainte (X / T / I / E / S)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Constraint); });
     mIns->addAction(aInsTbl);
     mIns->addSeparator();
     mIns->addAction(tr("Événement (MCT / MOT)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Event); });
     mIns->addAction(tr("Opération (MCT / MOT)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Operation); });
+    mIns->addAction(tr("Synchronisation (MCT / MOT)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Synchronization); });
     mIns->addAction(tr("Acteur / domaine (MOT)"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Actor); });
     mIns->addAction(tr("Condition"), [this] { if (auto* d = currentDoc()) d->scene->setTool(DiagramScene::Place, Kind::Decision); });
     mIns->addSeparator();
@@ -628,17 +637,30 @@ void MainWindow::buildMenusAndToolbar()
     mLay->addSeparator();
     mLay->addAction(aFront); mLay->addAction(aBack);
     mLay->addSeparator();
+    mLay->addAction(tr("Auto-agencer le schéma"), [this] {
+        if (auto* d = currentDoc()) {
+            d->scene->autoLayout();
+            d->view->fitContent();
+        }
+    });
     mLay->addAction(m_actSnap);
 
     // --------------------------------------------------------- Modèle
     QMenu* mModel = mb->addMenu(tr("&Modèle"));
     QAction* aCheck = registerAction(QStringLiteral("model.check"), tr("Vérifier le MCD"), icons::Id::Check, [this] { verifyCurrentModel(true); });
-    QAction* aGen = registerAction(QStringLiteral("model.generate"), tr("Générer MLD et SQL…"), icons::Id::Generate, [this] { generateMldSql(); });
-    QAction* aExample = registerAction(QStringLiteral("model.example"), tr("Charger un exemple"), icons::Id::Example, [this] { loadExampleModel(); });
+    QAction* aGen = registerAction(QStringLiteral("model.generate"), tr("Générer MLD, SQL et dictionnaire…"), icons::Id::Generate, [this] { generateMldSql(); });
+    QAction* aExample = registerAction(QStringLiteral("model.example"), tr("Charger un exemple simple"), icons::Id::Example, [this] { loadExampleModel(); });
     mModel->addAction(aCheck);
     mModel->addAction(aGen);
     mModel->addSeparator();
     mModel->addAction(aExample);
+    mModel->addAction(tr("Charger l'exemple Merise 2 complet (héritage, réflexive, ternaire, ID relatif)"), [this] {
+        DocumentTab* doc = currentDoc();
+        if (!doc) return;
+        if (!doc->scene->undo->isClean() && !maybeSaveTab(m_tabs->currentIndex())) return;
+        loadCompleteExample(doc->scene);
+        doc->view->fitContent();
+    });
 
     // --------------------------------------------------------- Apprendre
     QMenu* mLearn = mb->addMenu(tr("&Apprendre"));
@@ -885,11 +907,49 @@ bool MainWindow::verifyCurrentModel(bool announceSuccess)
     const Report rep = check(doc->scene);
     doc->scene->clearSelection();
     for (ShapeItem* s : rep.faulty) s->setSelected(true);
-    QString msg;
-    if (!rep.errors.isEmpty()) msg += tr("À corriger :\n• ") + rep.errors.join(QStringLiteral("\n• ")) + QStringLiteral("\n\n");
-    if (!rep.warnings.isEmpty()) msg += tr("Conseils :\n• ") + rep.warnings.join(QStringLiteral("\n• "));
-    if (msg.isEmpty() && announceSuccess) msg = tr("Aucune erreur détectée dans ce MCD.");
-    if (!rep.errors.isEmpty() || announceSuccess) QMessageBox::information(this, tr("Vérification du MCD"), msg);
+
+    if (!rep.errors.isEmpty() || !rep.warnings.isEmpty() || !rep.infos.isEmpty() || announceSuccess) {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Vérification du modèle Merise 2"));
+        dlg.resize(760, 440);
+        auto* lay = new QVBoxLayout(&dlg);
+
+        auto* header = new QLabel(
+            tr("<b>%1 erreur(s)</b> · %2 avertissement(s) · %3 information(s)")
+                .arg(rep.errors.size()).arg(rep.warnings.size()).arg(rep.infos.size()));
+        lay->addWidget(header);
+
+        if (rep.issues.isEmpty()) {
+            lay->addWidget(new QLabel(tr("✓ Aucune erreur détectée dans ce modèle.")));
+        } else {
+            auto* tbl = new QTableWidget(rep.issues.size(), 4);
+            tbl->setHorizontalHeaderLabels({tr("Niveau"), tr("Code"), tr("Diagnostic"), tr("Suggestion")});
+            tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+            tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+            tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+            tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+            tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            tbl->setSelectionBehavior(QAbstractItemView::SelectRows);
+            tbl->setWordWrap(true);
+            for (int i = 0; i < rep.issues.size(); ++i) {
+                const auto& iss = rep.issues[i];
+                const QString lvl = (iss.severity == Severity::Error) ? tr("Erreur")
+                                  : (iss.severity == Severity::Warning) ? tr("Conseil")
+                                  : tr("Info");
+                tbl->setItem(i, 0, new QTableWidgetItem(lvl));
+                tbl->setItem(i, 1, new QTableWidgetItem(iss.code));
+                tbl->setItem(i, 2, new QTableWidgetItem(iss.message));
+                tbl->setItem(i, 3, new QTableWidgetItem(iss.suggestion));
+            }
+            tbl->resizeRowsToContents();
+            lay->addWidget(tbl, 1);
+        }
+
+        auto* bb = new QDialogButtonBox(QDialogButtonBox::Close);
+        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        lay->addWidget(bb);
+        dlg.exec();
+    }
     return rep.errors.isEmpty();
 }
 
@@ -903,8 +963,8 @@ void MainWindow::generateMldSql()
     const Result resSq = convert(doc->scene, SqlDialect::SQLite);
 
     QDialog dlg(this);
-    dlg.setWindowTitle(tr("MLD et SQL générés"));
-    dlg.resize(780, 560);
+    dlg.setWindowTitle(tr("MLD, SQL et Dictionnaire de données"));
+    dlg.resize(840, 580);
     auto* pages = new QTabWidget;
     auto addTab = [&](const QString& title, const QString& text) {
         auto* edit = new QPlainTextEdit(text);
@@ -920,7 +980,42 @@ void MainWindow::generateMldSql()
     addTab(tr("MySQL"), resMy.sql);
     addTab(tr("SQLite"), resSq.sql);
 
+    // Onglet Dictionnaire de données
+    auto* dictTbl = new QTableWidget(resPg.dictionary.size(), 5);
+    dictTbl->setHorizontalHeaderLabels({tr("Entité / Assoc."), tr("Code"), tr("Type"), tr("Contraintes"), tr("Description")});
+    dictTbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    dictTbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    dictTbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    dictTbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    dictTbl->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    dictTbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    for (int i = 0; i < resPg.dictionary.size(); ++i) {
+        const auto& e = resPg.dictionary[i];
+        dictTbl->setItem(i, 0, new QTableWidgetItem(e.entityOrAssoc));
+        dictTbl->setItem(i, 1, new QTableWidgetItem(e.isKey ? (QStringLiteral("# ") + e.code) : e.code));
+        dictTbl->setItem(i, 2, new QTableWidgetItem(e.type));
+        dictTbl->setItem(i, 3, new QTableWidgetItem(e.constraints));
+        dictTbl->setItem(i, 4, new QTableWidgetItem(e.description));
+    }
+    pages->addTab(dictTbl, tr("Dictionnaire (%1)").arg(resPg.dictionary.size()));
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto* btnCsv = buttons->addButton(tr("Exporter dictionnaire (CSV)…"), QDialogButtonBox::ActionRole);
+    connect(btnCsv, &QPushButton::clicked, &dlg, [&] {
+        QString p = QFileDialog::getSaveFileName(&dlg, tr("Exporter le dictionnaire"), QString(), tr("CSV (*.csv)"));
+        if (p.isEmpty()) return;
+        if (!p.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) p += QStringLiteral(".csv");
+        QSaveFile f(p);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+        QTextStream ts(&f);
+        ts << "Entite_Association;Code;Type;Contraintes;Description\n";
+        for (const auto& e : resPg.dictionary) {
+            auto esc = [](QString v) { return QStringLiteral("\"") + v.replace('"', QStringLiteral("\"\"")).replace('\n', ' ') + QStringLiteral("\""); };
+            ts << esc(e.entityOrAssoc) << ';' << esc(e.code) << ';' << esc(e.type) << ';'
+               << esc(e.constraints) << ';' << esc(e.description) << '\n';
+        }
+        f.commit();
+    });
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
 
     auto* lay = new QVBoxLayout(&dlg);
