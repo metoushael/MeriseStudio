@@ -90,10 +90,116 @@ QRectF DiagramScene::pageRect() const
     return QRectF(-w / 2.0, -h / 2.0, w, h);
 }
 
+QRectF DiagramScene::contentBounds(qreal margin) const
+{
+    QRectF b;
+    for (QGraphicsItem* it : items()) {
+        if (!it || !it->isVisible()) continue;
+        if (auto* s = dynamic_cast<ShapeItem*>(it)) {
+            const QRectF sb = s->sceneBody();
+            b = b.isNull() ? sb : b.united(sb);
+        } else if (auto* l = dynamic_cast<LinkItem*>(it)) {
+            const QRectF lb = l->sceneBoundingRect();
+            if (!lb.isEmpty()) b = b.isNull() ? lb : b.united(lb);
+        }
+    }
+    if (b.isNull()) return pageRect();
+    return b.adjusted(-margin, -margin, margin, margin);
+}
+
+QPair<int, int> DiagramScene::pageGridDimensions(QRectF* outGridRect) const
+{
+    const QRectF base = pageRect();
+    const qreal pw = base.width();
+    const qreal ph = base.height();
+    if (items().isEmpty()) {
+        if (outGridRect) *outGridRect = base;
+        return {1, 1};
+    }
+
+    const QRectF cb = contentBounds(24.0);
+    // Compute integer tile indices relative to base.left() / base.top()
+    const int minCol = int(std::floor((cb.left() - base.left()) / pw));
+    const int maxCol = int(std::floor((cb.right() - base.left() - 0.001) / pw));
+    const int minRow = int(std::floor((cb.top() - base.top()) / ph));
+    const int maxRow = int(std::floor((cb.bottom() - base.top() - 0.001) / ph));
+
+    const int cols = qMax(1, maxCol - minCol + 1);
+    const int rows = qMax(1, maxRow - minRow + 1);
+    if (outGridRect) {
+        *outGridRect = QRectF(base.left() + minCol * pw,
+                              base.top() + minRow * ph,
+                              cols * pw,
+                              rows * ph);
+    }
+    return {cols, rows};
+}
+
+void DiagramScene::ensureSceneBounds(const QRectF& extraRect, qreal margin)
+{
+    const QRectF minWorld = pageRect().adjusted(-1200.0, -900.0, 1200.0, 900.0);
+    QRectF needed = minWorld;
+
+    if (!items().isEmpty()) {
+        needed = needed.united(contentBounds(margin));
+    }
+    if (!extraRect.isNull()) {
+        needed = needed.united(extraRect.adjusted(-margin, -margin, margin, margin));
+    }
+
+    QRectF gridRect;
+    pageGridDimensions(&gridRect);
+    needed = needed.united(gridRect.adjusted(-400.0, -300.0, 400.0, 300.0));
+
+    // Only expand (never abruptly shrink while the user is dragging!)
+    const QRectF cur = sceneRect();
+    if (cur.isNull()) {
+        setSceneRect(needed);
+    } else {
+        const QRectF grown = cur.united(needed);
+        if (grown != cur) setSceneRect(grown);
+    }
+}
+
+void DiagramScene::fitPageToContent()
+{
+    if (items().isEmpty()) {
+        setSceneRect(pageRect().adjusted(-1200.0, -900.0, 1200.0, 900.0));
+        invalidate(QRectF(), QGraphicsScene::BackgroundLayer);
+        return;
+    }
+    const QJsonObject before = toJson();
+    const QRectF cb = contentBounds(0.0);
+    const QPointF delta = pageRect().center() - cb.center();
+
+    // Snap shift to grid so alignments stay crisp
+    const int g = qMax(1, SettingsManager::instance().settings().gridSize);
+    const QPointF snappedDelta(qRound(delta.x() / g) * g, qRound(delta.y() / g) * g);
+
+    const bool oldSnap = snapSuspended();
+    snapSuspended() = true;
+    for (LinkItem* l : allLinks()) {
+        if (l) l->aboutToChange();
+    }
+    for (ShapeItem* s : allShapes()) {
+        if (s) s->moveBy(snappedDelta.x(), snappedDelta.y());
+    }
+    for (LinkItem* l : allLinks()) {
+        if (l) l->update();
+    }
+    snapSuspended() = oldSnap;
+
+    QRectF gridRect;
+    pageGridDimensions(&gridRect);
+    setSceneRect(gridRect.adjusted(-1200.0, -900.0, 1200.0, 900.0));
+    invalidate(QRectF(), QGraphicsScene::BackgroundLayer);
+    commit(tr("Ajuster la page au contenu"), before);
+    emit statusMessage(tr("Schéma recentré sur la page."));
+}
+
 void DiagramScene::refreshAppearance()
 {
-    const QRectF page = pageRect();
-    setSceneRect(page.adjusted(-1200.0, -900.0, 1200.0, 900.0));
+    ensureSceneBounds();
     for (ShapeItem* s : allShapes()) {
         if (!s->customSized) {
             for (LinkItem* l : s->links) {
@@ -191,6 +297,7 @@ ShapeItem* DiagramScene::addShapeAt(Kind k, const QPointF& scenePos, const QStri
     s->setPos(p);
     snapSuspended() = old;
     applyLayerStates();
+    ensureSceneBounds(s->sceneBody(), 500.0);
     return s;
 }
 
@@ -371,6 +478,8 @@ void DiagramScene::fromJson(const QJsonObject& obj)
     snapSuspended() = oldSnap;
     applyLayerStates();
     m_restoring = false;
+    ensureSceneBounds();
+    invalidate(QRectF(), QGraphicsScene::BackgroundLayer);
     emit layersChanged();
     emit modelChanged();
 }
@@ -532,6 +641,8 @@ void DiagramScene::commit(const QString& label, const QJsonObject& before)
     const QJsonObject after = toJson();
     if (after == before) return;
     undo->push(new SnapshotCommand(this, label, before, after));
+    ensureSceneBounds();
+    invalidate(QRectF(), QGraphicsScene::BackgroundLayer);
     emit modelChanged();
 }
 
@@ -1049,7 +1160,7 @@ bool DiagramScene::exportToPng(const QString& path)
 {
     if (items().isEmpty()) return false;
     clearSelection();
-    const QRectF r = itemsBoundingRect().adjusted(-10, -10, 10, 10);
+    const QRectF r = contentBounds(24.0);
     QImage img((r.size() * 2).toSize(), QImage::Format_ARGB32);
     img.fill(Qt::white);
     exporting = true;
@@ -1064,11 +1175,11 @@ bool DiagramScene::exportToPng(const QString& path)
     return img.save(path);
 }
 
-bool DiagramScene::exportToPdf(const QString& path)
+bool DiagramScene::exportToPdf(const QString& path, PdfExportMode mode)
 {
     if (items().isEmpty()) return false;
     clearSelection();
-    const QRectF r = itemsBoundingRect().adjusted(-16, -16, 16, 16);
+    const QRectF r = contentBounds(24.0);
     if (r.isEmpty()) return false;
 
     exporting = true;
@@ -1087,7 +1198,27 @@ bool DiagramScene::exportToPdf(const QString& path)
             pt.setRenderHint(QPainter::Antialiasing, true);
             pt.setRenderHint(QPainter::TextAntialiasing, true);
             const QRectF target(0, 0, writer.width(), writer.height());
-            render(&pt, target, r, Qt::KeepAspectRatio);
+
+            if (mode == PdfExportMode::MultiPage) {
+                QRectF gridRect;
+                const QPair<int, int> dims = pageGridDimensions(&gridRect);
+                const QRectF base = pageRect();
+                const qreal pw = base.width();
+                const qreal ph = base.height();
+                bool firstPage = true;
+                for (int row = 0; row < dims.second; ++row) {
+                    for (int col = 0; col < dims.first; ++col) {
+                        if (!firstPage) writer.newPage();
+                        firstPage = false;
+                        const QRectF tile(gridRect.left() + col * pw,
+                                          gridRect.top() + row * ph,
+                                          pw, ph);
+                        render(&pt, target, tile, Qt::KeepAspectRatio);
+                    }
+                }
+            } else {
+                render(&pt, target, r, Qt::KeepAspectRatio);
+            }
             ok = true;
         }
     }
@@ -1100,7 +1231,7 @@ bool DiagramScene::exportToSvg(const QString& path)
 {
     if (items().isEmpty()) return false;
     clearSelection();
-    const QRectF r = itemsBoundingRect().adjusted(-16, -16, 16, 16);
+    const QRectF r = contentBounds(24.0);
     if (r.isEmpty()) return false;
 
     exporting = true;
@@ -1322,6 +1453,7 @@ void DiagramScene::mouseMoveEvent(QGraphicsSceneMouseEvent* e)
         snapSuspended() = oldSnap;
         for (LinkItem* l : m_resizeTarget->links) if (l) l->update();
         m_resizeTarget->update();
+        ensureSceneBounds(m_resizeTarget->sceneBody(), 400.0);
         return;
     }
 
@@ -1359,6 +1491,15 @@ void DiagramScene::mouseMoveEvent(QGraphicsSceneMouseEvent* e)
         invalidate(QRectF(), QGraphicsScene::ForegroundLayer);
     } else if (tool == Pointer && !(e->buttons() & Qt::LeftButton)) {
         updateCursorForPos(e->scenePos());
+    }
+
+    if (m_dragRecorded && m_dragLead && (e->buttons() & Qt::LeftButton)) {
+        const QRectF sb = m_dragLead->sceneBody();
+        const QRectF sr = sceneRect();
+        if (sb.left() < sr.left() + 260.0 || sb.right() > sr.right() - 260.0
+            || sb.top() < sr.top() + 260.0 || sb.bottom() > sr.bottom() - 260.0) {
+            ensureSceneBounds(sb, 600.0);
+        }
     }
 }
 
@@ -1515,6 +1656,7 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* e)
         }
         menu.addSeparator();
         menu.addAction(tr("Tout sélectionner"), [this] { selectAllItems(); });
+        menu.addAction(tr("Ajuster la page au contenu"), [this] { fitPageToContent(); });
         menu.addAction(SettingsManager::instance().settings().showGrid ? tr("Masquer la grille") : tr("Afficher la grille"), [] {
             auto& sm = SettingsManager::instance();
             sm.setShowGrid(!sm.settings().showGrid);
@@ -1576,69 +1718,112 @@ void DiagramScene::drawBackground(QPainter* p, const QRectF& rect)
     // Workspace outer canvas
     p->fillRect(rect, pal.workspaceBg);
 
-    const QRectF page = pageRect();
+    const QRectF basePage = pageRect();
+    QRectF gridRect;
+    const QPair<int, int> dims = pageGridDimensions(&gridRect);
+    const int cols = dims.first;
+    const int rows = dims.second;
+    const qreal pw = basePage.width();
+    const qreal ph = basePage.height();
 
-    // Subtle page drop shadow
+    // Subtle drop shadow around the active printable page grid
     if (st.showPageShadow) {
-        p->fillRect(page.translated(5.0, 5.0).intersected(rect), QColor(0, 0, 0, pal.isDark ? 85 : 32));
+        p->fillRect(gridRect.translated(5.0, 5.0).intersected(rect), QColor(0, 0, 0, pal.isDark ? 85 : 32));
     }
 
-    // Crisp page paper surface
-    const QRectF r = rect.intersected(page);
-    if (!r.isEmpty()) {
-        p->fillRect(r, pal.pageBg);
+    // Crisp paper surface covering all printable tiles needed by the diagram
+    const QRectF paperHit = rect.intersected(gridRect);
+    if (!paperHit.isEmpty()) {
+        p->fillRect(paperHit, pal.pageBg);
+    }
 
-        if (st.showGrid && st.gridSize >= 5) {
-            const int g = st.gridSize;
-            const qreal startX = std::floor(r.left() / g) * g;
-            const qreal startY = std::floor(r.top() / g) * g;
+    // Draw.io style: grid covers the ENTIRE visible workspace (both inside and outside page bounds)
+    if (st.showGrid && st.gridSize >= 5) {
+        const int g = st.gridSize;
+        const qreal startX = std::floor(rect.left() / g) * g;
+        const qreal startY = std::floor(rect.top() / g) * g;
 
-            if (st.gridStyle == GridStyle::Dots) {
-                QVector<QPointF> minorPts, majorPts;
-                for (qreal x = startX; x <= r.right(); x += g) {
-                    const bool majX = (qRound(x / g) % 5 == 0);
-                    for (qreal y = startY; y <= r.bottom(); y += g) {
-                        if (majX && qRound(y / g) % 5 == 0) majorPts.append(QPointF(x, y));
-                        else minorPts.append(QPointF(x, y));
-                    }
+        if (st.gridStyle == GridStyle::Dots) {
+            QVector<QPointF> minorPts, majorPts;
+            for (qreal x = startX; x <= rect.right(); x += g) {
+                const bool majX = (qRound(x / g) % 5 == 0);
+                for (qreal y = startY; y <= rect.bottom(); y += g) {
+                    if (majX && qRound(y / g) % 5 == 0) majorPts.append(QPointF(x, y));
+                    else minorPts.append(QPointF(x, y));
                 }
-                if (!minorPts.isEmpty()) {
-                    p->setPen(QPen(pal.gridMinor, 1.5, Qt::SolidLine, Qt::RoundCap));
-                    p->drawPoints(minorPts.constData(), int(minorPts.size()));
-                }
-                if (!majorPts.isEmpty()) {
-                    p->setPen(QPen(pal.gridMajor, 2.2, Qt::SolidLine, Qt::RoundCap));
-                    p->drawPoints(majorPts.constData(), int(majorPts.size()));
-                }
-            } else {
-                // Batched lines for buttery 60fps dragging (Bug 2 + Bug 4 fix!)
-                QVector<QLineF> minorLines, majorLines;
-                for (qreal x = startX; x <= r.right(); x += g) {
-                    const QLineF line(x, r.top(), x, r.bottom());
-                    if (qRound(x / g) % 5 == 0) majorLines.append(line);
-                    else minorLines.append(line);
-                }
-                for (qreal y = startY; y <= r.bottom(); y += g) {
-                    const QLineF line(r.left(), y, r.right(), y);
-                    if (qRound(y / g) % 5 == 0) majorLines.append(line);
-                    else minorLines.append(line);
-                }
-                if (!minorLines.isEmpty()) {
-                    p->setPen(QPen(pal.gridMinor, 0));
-                    p->drawLines(minorLines.constData(), int(minorLines.size()));
-                }
-                if (!majorLines.isEmpty()) {
-                    p->setPen(QPen(pal.gridMajor, 0));
-                    p->drawLines(majorLines.constData(), int(majorLines.size()));
-                }
+            }
+            if (!minorPts.isEmpty()) {
+                p->setPen(QPen(pal.gridMinor, 1.5, Qt::SolidLine, Qt::RoundCap));
+                p->drawPoints(minorPts.constData(), int(minorPts.size()));
+            }
+            if (!majorPts.isEmpty()) {
+                p->setPen(QPen(pal.gridMajor, 2.2, Qt::SolidLine, Qt::RoundCap));
+                p->drawPoints(majorPts.constData(), int(majorPts.size()));
+            }
+        } else {
+            // Batched lines for buttery 60fps dragging (Bug 2 + Bug 4 fix!)
+            QVector<QLineF> minorLines, majorLines;
+            for (qreal x = startX; x <= rect.right(); x += g) {
+                const QLineF line(x, rect.top(), x, rect.bottom());
+                if (qRound(x / g) % 5 == 0) majorLines.append(line);
+                else minorLines.append(line);
+            }
+            for (qreal y = startY; y <= rect.bottom(); y += g) {
+                const QLineF line(rect.left(), y, rect.right(), y);
+                if (qRound(y / g) % 5 == 0) majorLines.append(line);
+                else minorLines.append(line);
+            }
+            if (!minorLines.isEmpty()) {
+                p->setPen(QPen(pal.gridMinor, 0));
+                p->drawLines(minorLines.constData(), int(minorLines.size()));
+            }
+            if (!majorLines.isEmpty()) {
+                p->setPen(QPen(pal.gridMajor, 0));
+                p->drawLines(majorLines.constData(), int(majorLines.size()));
             }
         }
     }
 
-    // Crisp page outline
-    p->setPen(QPen(pal.pageBorder, 1.0));
+    // Outer boundary of the active page grid
+    p->setPen(QPen(pal.pageBorder, 1.2));
     p->setBrush(Qt::NoBrush);
-    p->drawRect(page);
+    p->drawRect(gridRect);
+
+    // Visible dashed page breaks (A4 / A3 / Letter / Legal, portrait or landscape)
+    if (cols > 1 || rows > 1) {
+        QPen breakPen(pal.pageBorder, 1.2, Qt::DashLine);
+        p->setPen(breakPen);
+        for (int c = 1; c < cols; ++c) {
+            const qreal x = gridRect.left() + c * pw;
+            if (x >= rect.left() - 2 && x <= rect.right() + 2) {
+                p->drawLine(QLineF(x, gridRect.top(), x, gridRect.bottom()));
+            }
+        }
+        for (int r = 1; r < rows; ++r) {
+            const qreal y = gridRect.top() + r * ph;
+            if (y >= rect.top() - 2 && y <= rect.bottom() + 2) {
+                p->drawLine(QLineF(gridRect.left(), y, gridRect.right(), y));
+            }
+        }
+
+        // Subtle page number label in top-left of each tile
+        QFont pf;
+        pf.setPixelSize(11);
+        pf.setBold(true);
+        p->setFont(pf);
+        p->setPen(pal.textSecondary);
+        int pageNum = 1;
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                const QPointF pt(gridRect.left() + c * pw + 10.0,
+                                 gridRect.top() + r * ph + 18.0);
+                if (rect.contains(pt) || rect.intersects(QRectF(pt.x() - 10, pt.y() - 18, 90, 26))) {
+                    p->drawText(pt, tr("Page %1").arg(pageNum));
+                }
+                ++pageNum;
+            }
+        }
+    }
 }
 
 void DiagramScene::drawForeground(QPainter* p, const QRectF&)
@@ -1763,11 +1948,23 @@ void DiagramView::zoomReset()
 void DiagramView::fitContent()
 {
     if (!m_scene) return;
+    m_scene->ensureSceneBounds();
     const QRectF target = m_scene->items().isEmpty()
         ? m_scene->pageRect().adjusted(-30, -30, 30, 30)
-        : m_scene->itemsBoundingRect().adjusted(-50, -50, 50, 50);
+        : m_scene->contentBounds(50.0);
     fitInView(target, Qt::KeepAspectRatio);
     emit zoomChanged(zoomFactor());
+    emit viewTransformChanged();
+}
+
+void DiagramView::centerOnContent()
+{
+    if (!m_scene) return;
+    m_scene->ensureSceneBounds();
+    const QRectF target = m_scene->items().isEmpty()
+        ? m_scene->pageRect()
+        : m_scene->contentBounds(50.0);
+    centerOn(target.center());
     emit viewTransformChanged();
 }
 

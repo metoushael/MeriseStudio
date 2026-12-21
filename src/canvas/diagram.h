@@ -49,6 +49,7 @@ class DiagramScene : public QGraphicsScene
 public:
     enum Tool { Pointer = 0, Place = 1, Connect = 2 };
     enum ZOrderMode { BringToFront = 0, BringForward = 1, SendBackward = 2, SendToBack = 3 };
+    enum class PdfExportMode { FitOnePage = 0, MultiPage = 1 };
 
     QUndoStack* undo = nullptr;
     bool exporting = false;
@@ -65,6 +66,10 @@ public:
     void setTool(Tool t, Kind k = Kind::Entity, bool arrow = false);
     void refreshAppearance();
     QRectF pageRect() const;
+    QRectF contentBounds(qreal margin = 24.0) const;
+    QPair<int, int> pageGridDimensions(QRectF* outGridRect = nullptr) const;
+    void ensureSceneBounds(const QRectF& extraRect = QRectF(), qreal margin = 500.0);
+    void fitPageToContent();
 
     // Shape / link creation helpers
     int nextUid();
@@ -135,7 +140,7 @@ public:
 
     // Exports
     bool exportToPng(const QString& path); // Preserves original working PNG export
-    bool exportToPdf(const QString& path); // Fixed: pixelSize fonts + configurable page/DPI
+    bool exportToPdf(const QString& path, PdfExportMode mode = PdfExportMode::FitOnePage); // Single-page fit OR multi-page tiling
     bool exportToSvg(const QString& path); // New vector SVG export
 
     // Drop preview (used by DiagramView drag & drop)
@@ -211,6 +216,7 @@ public:
     void setZoom(qreal factor);
     void zoomReset();
     void fitContent();
+    void centerOnContent();
 
 signals:
     void zoomChanged(qreal factor);
