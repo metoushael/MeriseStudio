@@ -1,9 +1,28 @@
 QT       += core gui widgets svg
+CONFIG   += c++17
 TARGET    = MeriseStudio
 TEMPLATE  = app
 
-HEADERS  += shapes.h diagram.h mainwindow.h merise.h
-SOURCES  += main.cpp mainwindow.cpp
+INCLUDEPATH += .
+
+HEADERS  += src/core/geometry.h \
+            src/core/icons.h \
+            src/core/settings.h \
+            src/core/merise.h \
+            src/canvas/shapes.h \
+            src/canvas/diagram.h \
+            src/ui/palettewidget.h \
+            src/ui/inspectorwidgets.h \
+            src/ui/settingsdialog.h \
+            src/ui/aboutdialog.h \
+            src/app/mainwindow.h
+
+SOURCES  += main.cpp \
+            src/core/settings.cpp \
+            src/canvas/diagram.cpp \
+            src/ui/settingsdialog.cpp \
+            src/app/mainwindow.cpp
+
 RESOURCES += resources.qrc
 
 msvc: QMAKE_CXXFLAGS += /utf-8

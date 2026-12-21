@@ -2,7 +2,7 @@ name: Compiler Merise Studio
 on: [push, workflow_dispatch]
 
 env:
-  VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.{0}', github.run_number) }}
+  VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.1.{0}', github.run_number) }}
 
 jobs:
   windows:
@@ -14,13 +14,15 @@ jobs:
           version: '6.8.3'
           arch: win64_msvc2022_64
       - uses: ilammy/msvc-dev-cmd@v1
-      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
       - run: cmake --build build --config Release
+      - name: Executer les tests
+        run: ctest --test-dir build -C Release --output-on-failure
       - run: |
           mkdir dist
           copy build\Release\MeriseStudio.exe dist
           windeployqt --release --compiler-runtime dist\MeriseStudio.exe
-      - name: Creer l'installateur
+      - name: Creer l'installateur Inno Setup
         shell: pwsh
         run: |
           $version = $env:VERSION_TAG -replace '^v',''
@@ -28,6 +30,7 @@ jobs:
           [Setup]
           AppId={{8F3C2A51-6B7D-4E19-9C42-MERISESTUDIO}
           AppName=Merise Studio
+          AppPublisher=Metoushela Walker & Digital Mind
           AppVersion={#AppVersion}
           DefaultDirName={autopf}\Merise Studio
           DefaultGroupName=Merise Studio
@@ -38,6 +41,7 @@ jobs:
           Compression=lzma2
           SolidCompression=yes
           WizardStyle=modern
+          ChangesAssociations=yes
 
           [Languages]
           Name: "french"; MessagesFile: "compiler:Languages\French.isl"
@@ -47,6 +51,12 @@ jobs:
 
           [Files]
           Source: "dist\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+          [Registry]
+          Root: HKA; Subkey: "Software\Classes\.merise\OpenWithProgids"; ValueType: string; ValueName: "MeriseStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+          Root: HKA; Subkey: "Software\Classes\MeriseStudio.Document"; ValueType: string; ValueName: ""; ValueData: "Schema Merise Studio"; Flags: uninsdeletekey
+          Root: HKA; Subkey: "Software\Classes\MeriseStudio.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\MeriseStudio.exe,0"
+          Root: HKA; Subkey: "Software\Classes\MeriseStudio.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\MeriseStudio.exe"" ""%1"""
 
           [Icons]
           Name: "{group}\Merise Studio"; Filename: "{app}\MeriseStudio.exe"
@@ -71,8 +81,10 @@ jobs:
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" -DBUILD_TESTING=ON
       - run: cmake --build build
+      - name: Executer les tests
+        run: ctest --test-dir build --output-on-failure
       - run: |
           macdeployqt build/MeriseStudio.app
           codesign --force --deep -s - build/MeriseStudio.app
@@ -86,9 +98,49 @@ jobs:
           name: mac
           path: MeriseStudio-Mac.dmg
 
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer les dependances systeme
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build librsvg2-bin \
+            libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libfontconfig1-dev \
+            libdbus-1-3 fonts-dejavu-core
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - run: cmake --build build
+      - name: Executer les tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Creer l'AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp build/MeriseStudio AppDir/usr/bin/MeriseStudio
+          rsvg-convert -w 256 -h 256 logo/merise-studio-icone.svg -o AppDir/usr/share/icons/hicolor/256x256/apps/merise-studio.png
+          cp packaging/merise-studio.desktop AppDir/usr/share/applications/merise-studio.desktop
+          curl -sSLO https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -sSLO https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+          export QMAKE="$QT_ROOT_DIR/bin/qmake6"
+          export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir \
+            --desktop-file packaging/merise-studio.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/merise-studio.png \
+            --plugin qt --output appimage
+          mv Merise_Studio-*.AppImage MeriseStudio-Linux-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: MeriseStudio-Linux-x86_64.AppImage
+
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref_name == github.event.repository.default_branch
-    needs: [windows, mac]
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -99,6 +151,6 @@ jobs:
       - run: |
           gh release view "$VERSION_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$VERSION_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Merise Studio $VERSION_TAG" --generate-notes
-          gh release upload "$VERSION_TAG" MeriseStudio-Setup.exe MeriseStudio-Mac.dmg --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$VERSION_TAG" MeriseStudio-Setup.exe MeriseStudio-Mac.dmg MeriseStudio-Linux-x86_64.AppImage --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
