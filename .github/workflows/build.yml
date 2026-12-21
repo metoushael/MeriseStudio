@@ -112,7 +112,15 @@ jobs:
         with:
           version: '6.8.3'
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-      - run: cmake --build build
+      - name: Compiler (Linux)
+        run: |
+          set -o pipefail
+          if ! cmake --build build 2>&1 | tee build_linux.log; then
+            grep -E "error:|undefined reference|FAILED" build_linux.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
       - name: Executer les tests
         run: ctest --test-dir build --output-on-failure
       - name: Creer l'AppImage

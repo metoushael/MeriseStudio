@@ -4,7 +4,9 @@
 #include <QIcon>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPen>
 #include <QPixmap>
+#include <QPolygonF>
 #include <QString>
 
 namespace merise::icons {

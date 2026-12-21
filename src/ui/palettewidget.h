@@ -12,6 +12,8 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPen>
+#include <QPolygonF>
 #include <QToolBox>
 #include <QToolButton>
 #include <QVBoxLayout>

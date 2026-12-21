@@ -9,6 +9,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
+#include <QPen>
+#include <QPolygonF>
 #include <QStyleOptionGraphicsItem>
 #include <QUuid>
 #include <QtMath>

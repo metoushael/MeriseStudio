@@ -7,9 +7,11 @@
 #include <QAction>
 #include <QDockWidget>
 #include <QLabel>
+#include <QList>
 #include <QMainWindow>
 #include <QMap>
 #include <QMenu>
+#include <QPair>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>

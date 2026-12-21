@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QByteArray>
 #include <QColor>
 #include <QFont>
 #include <QJsonObject>
+#include <QList>
 #include <QMap>
 #include <QMarginsF>
 #include <QObject>

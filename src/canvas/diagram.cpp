@@ -9,6 +9,8 @@
 #include <QDropEvent>
 #include <QGraphicsSceneContextMenuEvent>
 #include <QGraphicsSceneMouseEvent>
+#include <QHash>
+#include <QImage>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QKeyEvent>
