@@ -54,7 +54,7 @@ public:
     void rebuildFormats()
     {
         const ThemePalette pal = SettingsManager::instance().activePalette();
-        const bool isDark = pal.windowBg.lightness() < 128;
+        const bool isDark = pal.isDark;
 
         // Palette adaptative sans imposer le bleu
         const QColor kwColor   = pal.accent;
