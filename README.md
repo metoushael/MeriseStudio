@@ -2,7 +2,7 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:1F1F1F,100:D97706&height=200&section=header&text=Merise%20Studio&fontSize=58&fontColor=FFFFFF&fontAlignY=38&desc=Modelisez.%20Verifiez.%20Comprenez.&descAlignY=60" alt="Bannière Merise Studio" width="100%">
 
-<img src="logo/merise-studio-logo.svg" alt="Merise Studio" width="360">
+<img src="logo/merise-studio-icone.svg" alt="Merise Studio" width="360">
 
 **Apprendre et pratiquer Merise, gratuitement, sur Windows, macOS et Linux.**
 
