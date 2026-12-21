@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QPageLayout>
 #include <QPageSize>
+#include <QPalette>
 #include <QSizeF>
 #include <QString>
 #include <QStringList>
@@ -163,6 +164,7 @@ public:
 
     ThemePalette activePalette() const;
     QString shortcut(const QString& actionId) const;
+    QPalette buildPalette() const;
     QString buildStyleSheet() const;
 
     void apply(const AppSettings& next, bool persist = true);

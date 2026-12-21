@@ -34,4 +34,5 @@ SOURCES  += main.cpp \
 
 RESOURCES += resources.qrc
 
+win32: RC_FILE = packaging/merise-studio.rc
 msvc: QMAKE_CXXFLAGS += /utf-8

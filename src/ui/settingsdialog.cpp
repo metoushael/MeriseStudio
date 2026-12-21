@@ -477,9 +477,9 @@ void SettingsDialog::refreshColorButtons()
     for (int i = 0; i < m_colorButtons.size(); ++i) {
         QPushButton* btn = m_colorButtons[i].first;
         const QColor display = m_colorButtons[i].second(pal);
-        const bool dark = display.lightness() < 128;
+        const bool dark = display.lightnessF() < 0.55;
         btn->setText(display.name().toUpper());
-        btn->setStyleSheet(QStringLiteral("background:%1;color:%2;border:1px solid #888;border-radius:3px;padding:3px 6px;")
+        btn->setStyleSheet(QStringLiteral("background-color:%1;color:%2;border:1px solid #888;border-radius:3px;padding:3px 6px;font-weight:600;")
                            .arg(display.name(), dark ? QStringLiteral("#FFFFFF") : QStringLiteral("#111111")));
     }
 }

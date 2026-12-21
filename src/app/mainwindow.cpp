@@ -30,6 +30,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QTableWidget>
 #include <QTextStream>
 #include <QTime>
@@ -353,6 +354,11 @@ void MainWindow::onCurrentTabChanged(int)
 {
     DocumentTab* doc = currentDoc();
     if (!doc) {
+        if (m_boundUndoStack) {
+            disconnect(m_boundUndoStack, &QUndoStack::canUndoChanged, m_actUndo, &QAction::setEnabled);
+            disconnect(m_boundUndoStack, &QUndoStack::canRedoChanged, m_actRedo, &QAction::setEnabled);
+            m_boundUndoStack.clear();
+        }
         m_properties->setScene(nullptr);
         m_layers->setScene(nullptr);
         m_history->setStack(nullptr);
@@ -369,16 +375,21 @@ void MainWindow::onCurrentTabChanged(int)
     m_palette->syncToolState(int(doc->scene->tool), doc->scene->arrowLinks);
     m_statusZoom->setText(QStringLiteral("%1 %").arg(qRound(doc->view->zoomFactor() * 100.0)));
 
-    // Rebind Undo / Redo actions to the active tab's stack
+    // Rebind Undo / Redo actions cleanly to the active tab's stack
     if (m_actUndo && m_actRedo) {
-        disconnect(m_actUndo, nullptr, nullptr, nullptr);
-        disconnect(m_actRedo, nullptr, nullptr, nullptr);
-        connect(m_actUndo, &QAction::triggered, doc->scene->undo, &QUndoStack::undo);
-        connect(m_actRedo, &QAction::triggered, doc->scene->undo, &QUndoStack::redo);
-        connect(doc->scene->undo, &QUndoStack::canUndoChanged, m_actUndo, &QAction::setEnabled);
-        connect(doc->scene->undo, &QUndoStack::canRedoChanged, m_actRedo, &QAction::setEnabled);
-        m_actUndo->setEnabled(doc->scene->undo->canUndo());
-        m_actRedo->setEnabled(doc->scene->undo->canRedo());
+        if (m_boundUndoStack) {
+            disconnect(m_boundUndoStack, &QUndoStack::canUndoChanged, m_actUndo, &QAction::setEnabled);
+            disconnect(m_boundUndoStack, &QUndoStack::canRedoChanged, m_actRedo, &QAction::setEnabled);
+        }
+        disconnect(m_actUndo, &QAction::triggered, nullptr, nullptr);
+        disconnect(m_actRedo, &QAction::triggered, nullptr, nullptr);
+        m_boundUndoStack = doc->scene->undo;
+        connect(m_actUndo, &QAction::triggered, m_boundUndoStack, &QUndoStack::undo);
+        connect(m_actRedo, &QAction::triggered, m_boundUndoStack, &QUndoStack::redo);
+        connect(m_boundUndoStack, &QUndoStack::canUndoChanged, m_actUndo, &QAction::setEnabled);
+        connect(m_boundUndoStack, &QUndoStack::canRedoChanged, m_actRedo, &QAction::setEnabled);
+        m_actUndo->setEnabled(m_boundUndoStack->canUndo());
+        m_actRedo->setEnabled(m_boundUndoStack->canRedo());
     }
 
     updateActionStates();
@@ -427,6 +438,7 @@ QAction* MainWindow::registerAction(const QString& id, const QString& text, icon
     a->setCheckable(checkable);
     a->setObjectName(id);
     connect(a, &QAction::triggered, this, [slot](bool) { slot(); });
+    addAction(a);
     m_actions.insert(id, a);
     m_iconActions.append({a, iconId});
     return a;
@@ -872,6 +884,12 @@ void MainWindow::applySettings()
     auto& sm = SettingsManager::instance();
     const auto& st = sm.settings();
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    if (auto* hints = qApp->styleHints()) {
+        hints->setColorScheme(sm.activePalette().isDark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    }
+#endif
+    qApp->setPalette(sm.buildPalette());
     qApp->setStyleSheet(sm.buildStyleSheet());
     m_toolbar->setToolButtonStyle(st.toolbarShowText ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
 
@@ -908,7 +926,14 @@ void MainWindow::applyShortcuts()
     auto& sm = SettingsManager::instance();
     for (auto it = m_actions.begin(); it != m_actions.end(); ++it) {
         const QString seq = sm.shortcut(it.key());
-        it.value()->setShortcut(QKeySequence(seq));
+        QList<QKeySequence> seqs;
+        if (!seq.isEmpty()) seqs.append(QKeySequence(seq));
+        if (it.key() == QStringLiteral("edit.redo")) {
+            const QKeySequence alt(QStringLiteral("Ctrl+Shift+Z"));
+            if (!seqs.contains(alt)) seqs.append(alt);
+        }
+        it.value()->setShortcuts(seqs);
+        it.value()->setShortcutContext(Qt::WindowShortcut);
         QString baseTip = it.value()->text().remove(QLatin1Char('&'));
         if (!seq.isEmpty()) baseTip += QStringLiteral(" (%1)").arg(seq);
         it.value()->setToolTip(baseTip);

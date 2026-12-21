@@ -42,9 +42,20 @@ add_library(merise_core STATIC ${CORE_SOURCES})
 target_include_directories(merise_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(merise_core PUBLIC Qt6::Widgets Qt6::Svg)
 
+set(PLATFORM_SOURCES)
+if(WIN32)
+    list(APPEND PLATFORM_SOURCES packaging/merise-studio.rc)
+endif()
+if(APPLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/merise-studio.icns")
+    set(MACOS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/packaging/merise-studio.icns")
+    set_source_files_properties(${MACOS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    list(APPEND PLATFORM_SOURCES ${MACOS_ICON})
+endif()
+
 add_executable(MeriseStudio WIN32 MACOSX_BUNDLE
     main.cpp
     ${UI_SOURCES}
+    ${PLATFORM_SOURCES}
     resources.qrc
 )
 target_link_libraries(MeriseStudio PRIVATE merise_core)
@@ -56,6 +67,7 @@ if(APPLE)
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_INFO_STRING "Merise Studio — Metoushela Walker & Digital Mind"
+        MACOSX_BUNDLE_ICON_FILE "merise-studio.icns"
     )
 endif()
 

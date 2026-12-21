@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QIcon>
+#include <QStyleHints>
 
 int main(int argc, char* argv[])
 {
@@ -12,12 +13,24 @@ int main(int argc, char* argv[])
     app.setApplicationName(QStringLiteral("Merise Studio"));
     app.setApplicationVersion(QStringLiteral("2.0.0"));
     app.setStyle(QStringLiteral("Fusion"));
-    app.setWindowIcon(QIcon(QStringLiteral(":/logo/merise-studio-icone.svg")));
 
-    // Initialize persisted settings & theme before creating the main window
-    merise::SettingsManager::instance();
+    QIcon appIcon;
+    appIcon.addFile(QStringLiteral(":/logo/merise-studio-icone.png"));
+    appIcon.addFile(QStringLiteral(":/logo/merise-studio-icone.svg"));
+    app.setWindowIcon(appIcon);
+
+    // Initialize persisted settings, color scheme, palette & theme before creating the main window
+    auto& sm = merise::SettingsManager::instance();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    if (auto* hints = app.styleHints()) {
+        hints->setColorScheme(sm.activePalette().isDark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    }
+#endif
+    app.setPalette(sm.buildPalette());
+    app.setStyleSheet(sm.buildStyleSheet());
 
     merise::MainWindow w;
+    w.setWindowIcon(appIcon);
     w.show();
     return app.exec();
 }

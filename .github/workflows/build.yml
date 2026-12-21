@@ -36,6 +36,8 @@ jobs:
           DefaultGroupName=Merise Studio
           OutputDir=out
           OutputBaseFilename=MeriseStudio-Setup
+          SetupIconFile=packaging\merise-studio.ico
+          UninstallDisplayIcon={app}\MeriseStudio.exe
           ArchitecturesAllowed=x64compatible
           ArchitecturesInstallIn64BitMode=x64compatible
           Compression=lzma2
@@ -81,6 +83,18 @@ jobs:
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
+      - name: Generer l'icone macOS (.icns)
+        run: |
+          mkdir -p packaging/MeriseStudio.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz logo/merise-studio-icone.png --out "packaging/MeriseStudio.iconset/icon_${sz}x${sz}.png" >/dev/null
+            sz2=$((sz * 2))
+            if [ $sz2 -le 512 ]; then
+              sips -z $sz2 $sz2 logo/merise-studio-icone.png --out "packaging/MeriseStudio.iconset/icon_${sz}x${sz}@2x.png" >/dev/null
+            fi
+          done
+          iconutil -c icns packaging/MeriseStudio.iconset -o packaging/merise-studio.icns
+          rm -rf packaging/MeriseStudio.iconset
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" -DBUILD_TESTING=ON
       - run: cmake --build build
       - name: Executer les tests
