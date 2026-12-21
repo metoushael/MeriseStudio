@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#2B579A"/>
+  <defs><clipPath id="ca"><rect x="262" y="290" width="180" height="130" rx="46"/></clipPath><clipPath id="ce"><rect x="70" y="90" width="200" height="150" rx="14"/></clipPath></defs>
+  <line x1="235" y1="225" x2="300" y2="300" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+  <rect x="70" y="90" width="200" height="150" rx="14" fill="#FFFFFF"/>
+  <rect x="70" y="90" width="200" height="46" fill="#DCE6F4" clip-path="url(#ce)"/>
+  <rect x="100" y="104" width="90" height="18" rx="9" fill="#1F3864"/>
+  <rect x="100" y="158" width="70" height="12" rx="6" fill="#2B579A"/>
+  <rect x="100" y="174" width="70" height="4" rx="2" fill="#2B579A"/>
+  <rect x="100" y="196" width="110" height="12" rx="6" fill="#9DB4D9"/>
+  <rect x="262" y="290" width="180" height="130" rx="46" fill="#FFFFFF"/>
+  <rect x="262" y="290" width="180" height="50" rx="0" fill="#FBE5D6" clip-path="url(#ca)"/>
+  <rect x="296" y="306" width="90" height="18" rx="9" fill="#C55A11"/>
+  <rect x="296" y="362" width="100" height="12" rx="6" fill="#F4B183"/>
+  <circle cx="300" cy="300" r="0" fill="none"/>
+</svg>
