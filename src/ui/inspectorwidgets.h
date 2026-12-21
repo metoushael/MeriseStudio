@@ -628,7 +628,7 @@ public slots:
                 for (ShapeItem* s : m_scene->allShapes()) if (s->layerId == ly.id) ++count;
                 const QString badge = QStringLiteral("%1%2  %3 (%4)")
                     .arg(ly.visible ? QStringLiteral("●") : QStringLiteral("○"))
-                    .arg(ly.locked ? QStringLiteral(" 🔒") : QString())
+                    .arg(ly.locked ? tr(" [verrouillé]") : QString())
                     .arg(ly.name)
                     .arg(count);
                 auto* it = new QListWidgetItem(badge, m_list);

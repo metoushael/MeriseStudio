@@ -13,6 +13,7 @@ set(CORE_SOURCES
     src/core/layout.h
     src/core/sql_parser.h
     src/core/fd.h
+    src/core/learning.h
     src/core/icons.h
     src/core/settings.h
     src/core/settings.cpp
@@ -27,6 +28,9 @@ set(UI_SOURCES
     src/ui/inspectorwidgets.h
     src/ui/sqleditorwidget.h
     src/ui/fddialog.h
+    src/ui/exercisepackage.h
+    src/ui/learndialog.h
+    src/ui/teacherdialog.h
     src/ui/settingsdialog.h
     src/ui/settingsdialog.cpp
     src/ui/aboutdialog.h
@@ -78,6 +82,9 @@ if(BUILD_TESTING)
 
     add_executable(test_fd tests/test_fd.cpp)
     add_test(NAME test_fd COMMAND test_fd)
+
+    add_executable(test_learning tests/test_learning.cpp)
+    add_test(NAME test_learning COMMAND test_learning)
 
     find_package(Qt6 COMPONENTS Test QUIET)
     if(Qt6Test_FOUND)

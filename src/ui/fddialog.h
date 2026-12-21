@@ -132,7 +132,7 @@ private slots:
 
         QString out;
         if (!parseErrs.empty()) {
-            out += tr("⚠ Erreurs de saisie :\n");
+            out += tr("Erreurs de saisie :\n");
             for (const auto& e : parseErrs) out += QStringLiteral("  • ") + QString::fromStdString(e) + '\n';
             out += '\n';
         }
@@ -152,7 +152,7 @@ private slots:
         out += '\n';
 
         if (an.violations.empty()) {
-            out += tr("✓ Aucune violation détectée : la relation est bien en BCNF !\n");
+            out += tr("Aucune violation détectée : la relation est bien en BCNF !\n");
         } else {
             out += tr("Violations détectées :\n");
             for (const auto& v : an.violations) {

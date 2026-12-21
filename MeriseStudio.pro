@@ -9,6 +9,7 @@ HEADERS  += src/core/geometry.h \
             src/core/layout.h \
             src/core/sql_parser.h \
             src/core/fd.h \
+            src/core/learning.h \
             src/core/icons.h \
             src/core/settings.h \
             src/core/merise.h \
@@ -18,6 +19,9 @@ HEADERS  += src/core/geometry.h \
             src/ui/inspectorwidgets.h \
             src/ui/sqleditorwidget.h \
             src/ui/fddialog.h \
+            src/ui/exercisepackage.h \
+            src/ui/learndialog.h \
+            src/ui/teacherdialog.h \
             src/ui/settingsdialog.h \
             src/ui/aboutdialog.h \
             src/app/mainwindow.h

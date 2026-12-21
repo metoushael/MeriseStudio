@@ -1,6 +1,7 @@
 #include "../src/canvas/diagram.h"
 #include "../src/core/merise.h"
 #include "../src/core/settings.h"
+#include "../src/ui/exercisepackage.h"
 
 #include <QFile>
 #include <QImage>
@@ -401,6 +402,44 @@ private slots:
         const auto res = importSqlToScene(&scene, QStringLiteral("CREATE TABLE BAD (id INT, id2 INT REFERENCES NO_SUCH(x));"), false);
         QVERIFY(res.hasErrors());
         QVERIFY(scene.allShapes().isEmpty());
+    }
+
+    void testLearningAndExercisePackage()
+    {
+        const auto exos = learn::builtinExercises();
+        QVERIFY(exos.size() >= 3);
+
+        // Simple example matches exo-commerce 100%
+        DiagramScene simple;
+        loadExample(&simple);
+        const auto ev1 = learn::evaluateExercise(exos[0], computeModelStats(&simple));
+        QCOMPARE(ev1.percent(), 100);
+
+        // Complete Merise 2 example matches exo-merise2 100%
+        DiagramScene complete;
+        loadCompleteExample(&complete);
+        const auto stats2 = computeModelStats(&complete);
+        QVERIFY(stats2.hasInheritance);
+        QVERIFY(stats2.hasReflexive);
+        QVERIFY(stats2.hasTernary);
+        QVERIFY(stats2.hasRelativeId);
+        const auto ev2 = learn::evaluateExercise(exos[2], stats2);
+        QCOMPARE(ev2.percent(), 100);
+
+        // Teacher .mex.json save/load round-trip
+        ExercisePackage pkg;
+        pkg.exercise = exos[0];
+        pkg.referenceDiagram = simple.toJson();
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("exo.mex.json"));
+        QVERIFY(pkg.saveToFile(path));
+
+        bool ok = false;
+        const ExercisePackage loaded = ExercisePackage::loadFromFile(path, &ok);
+        QVERIFY(ok);
+        QCOMPARE(QString::fromStdString(loaded.exercise.title), QString::fromStdString(exos[0].title));
+        QVERIFY(!loaded.referenceDiagram.isEmpty());
     }
 };
 

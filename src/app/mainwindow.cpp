@@ -2,11 +2,14 @@
 
 #include "../core/merise.h"
 #include "../ui/aboutdialog.h"
+#include "../ui/exercisepackage.h"
 #include "../ui/fddialog.h"
 #include "../ui/inspectorwidgets.h"
+#include "../ui/learndialog.h"
 #include "../ui/palettewidget.h"
 #include "../ui/settingsdialog.h"
 #include "../ui/sqleditorwidget.h"
+#include "../ui/teacherdialog.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -704,15 +707,37 @@ void MainWindow::buildMenusAndToolbar()
 
     // --------------------------------------------------------- Apprendre
     QMenu* mLearn = mb->addMenu(tr("&Apprendre"));
+    auto openLearn = [this](int tab) {
+        DocumentTab* doc = currentDoc();
+        LearnDialog dlg(doc ? doc->scene : nullptr, tab, this);
+        connect(&dlg, &LearnDialog::modelLoaded, this, [this] {
+            if (auto* d = currentDoc()) d->view->fitContent();
+        });
+        dlg.exec();
+    };
+    mLearn->addAction(tr("Centre d'apprentissage (Leçons, Exercices, Quiz)…"), [openLearn] { openLearn(0); });
+    mLearn->addAction(tr("Exercices corrigés…"), [openLearn] { openLearn(1); });
+    mLearn->addAction(tr("Quiz interactif…"), [openLearn] { openLearn(2); });
+    mLearn->addAction(tr("Tutoriel guidé…"), [openLearn] { openLearn(3); });
+    mLearn->addAction(tr("Glossaire Merise / SQL…"), [openLearn] { openLearn(4); });
+    mLearn->addSeparator();
+    mLearn->addAction(tr("Ouvrir un exercice enseignant (.mex.json)…"), [this] {
+        DocumentTab* doc = currentDoc();
+        LearnDialog dlg(doc ? doc->scene : nullptr, 1, this);
+        connect(&dlg, &LearnDialog::modelLoaded, this, [this] {
+            if (auto* d = currentDoc()) d->view->fitContent();
+        });
+        dlg.openExternalExerciseFile();
+        dlg.exec();
+    });
+    mLearn->addAction(tr("Mode enseignant (créer un exercice)…"), [this] {
+        DocumentTab* doc = currentDoc();
+        TeacherDialog dlg(doc ? doc->scene : nullptr, this);
+        dlg.exec();
+    });
+    mLearn->addSeparator();
     mLearn->addAction(aCheck);
     mLearn->addAction(aExample);
-    mLearn->addSeparator();
-    mLearn->addAction(tr("Leçons, exercices, quiz et mode enseignant (bientôt)…"), [this] {
-        QMessageBox::information(this, tr("Module Apprendre"),
-            tr("Les étapes 1 à 3 (correctifs critiques, interface bureau et paramètres) sont actives.\n\n"
-               "Les leçons progressives, exercices corrigés, quiz, glossaire et mode enseignant "
-               "seront ajoutés à l'étape 6."));
-    });
 
     // --------------------------------------------------------- Fenêtre
     QMenu* mWin = mb->addMenu(tr("Fe&nêtre"));
@@ -961,7 +986,7 @@ bool MainWindow::verifyCurrentModel(bool announceSuccess)
         lay->addWidget(header);
 
         if (rep.issues.isEmpty()) {
-            lay->addWidget(new QLabel(tr("✓ Aucune erreur détectée dans ce modèle.")));
+            lay->addWidget(new QLabel(tr("Aucune erreur détectée dans ce modèle.")));
         } else {
             auto* tbl = new QTableWidget(rep.issues.size(), 4);
             tbl->setHorizontalHeaderLabels({tr("Niveau"), tr("Code"), tr("Diagnostic"), tr("Suggestion")});
