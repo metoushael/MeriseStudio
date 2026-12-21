@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/">
+    <file>logo/merise-studio-icone.png</file>
     <file>logo/merise-studio-icone.svg</file>
     <file>logo/merise-studio-logo.svg</file>
   </qresource>

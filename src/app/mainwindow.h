@@ -12,10 +12,12 @@
 #include <QMap>
 #include <QMenu>
 #include <QPair>
+#include <QPointer>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QUndoStack>
 #include <functional>
 
 namespace merise {
@@ -88,6 +90,7 @@ private:
     QAction* m_actGuides = nullptr;
     QAction* m_actUndo = nullptr;
     QAction* m_actRedo = nullptr;
+    QPointer<QUndoStack> m_boundUndoStack;
 
     QTimer* m_autoSaveTimer = nullptr;
     QByteArray m_defaultDockState;

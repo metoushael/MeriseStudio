@@ -441,6 +441,26 @@ private slots:
         QCOMPARE(QString::fromStdString(loaded.exercise.title), QString::fromStdString(exos[0].title));
         QVERIFY(!loaded.referenceDiagram.isEmpty());
     }
+
+    void testLightThemePaletteIsPureWhite()
+    {
+        SettingsManager::instance().setTheme(QStringLiteral("light_neutral"));
+        const ThemePalette tp = SettingsManager::instance().activePalette();
+        QVERIFY(!tp.isDark);
+        QCOMPARE(tp.uiBg, QColor("#FFFFFF"));
+        QCOMPARE(tp.uiPanelBg, QColor("#FFFFFF"));
+        const QPalette pal = SettingsManager::instance().buildPalette();
+        QCOMPARE(pal.color(QPalette::Active, QPalette::Window), QColor("#FFFFFF"));
+        QCOMPARE(pal.color(QPalette::Active, QPalette::Base), QColor("#FFFFFF"));
+        QVERIFY(pal.color(QPalette::Active, QPalette::WindowText).lightness() < 80);
+        QVERIFY(pal.color(QPalette::Active, QPalette::Button).lightness() > 220);
+
+        // Dark theme flips cleanly
+        SettingsManager::instance().setTheme(QStringLiteral("dark_slate"));
+        const QPalette darkPal = SettingsManager::instance().buildPalette();
+        QVERIFY(darkPal.color(QPalette::Active, QPalette::Window).lightness() < 80);
+        QVERIFY(darkPal.color(QPalette::Active, QPalette::WindowText).lightness() > 180);
+    }
 };
 
 QTEST_MAIN(TestMeriseCanvas)
