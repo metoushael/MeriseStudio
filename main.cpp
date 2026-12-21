@@ -1,18 +1,23 @@
+#include "src/app/mainwindow.h"
+#include "src/core/settings.h"
+
 #include <QApplication>
 #include <QIcon>
-#include "mainwindow.h"
 
 int main(int argc, char* argv[])
 {
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
     QApplication app(argc, argv);
+    app.setOrganizationName(QStringLiteral("Digital Mind"));
+    app.setOrganizationDomain(QStringLiteral("digitalmind.local"));
     app.setApplicationName(QStringLiteral("Merise Studio"));
+    app.setApplicationVersion(QStringLiteral("2.0.0"));
     app.setStyle(QStringLiteral("Fusion"));
     app.setWindowIcon(QIcon(QStringLiteral(":/logo/merise-studio-icone.svg")));
-    MainWindow w;
-    w.resize(1280, 800);
+
+    // Initialize persisted settings & theme before creating the main window
+    merise::SettingsManager::instance();
+
+    merise::MainWindow w;
     w.show();
     return app.exec();
 }

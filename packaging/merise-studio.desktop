@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Merise Studio
+GenericName=Modélisation Merise
+Comment=Logiciel pédagogique et professionnel de modélisation Merise (MCD, MLD, MPD, MCT, MOT)
+Exec=MeriseStudio %f
+Icon=merise-studio
+Terminal=false
+Categories=Education;Development;Database;
+MimeType=application/x-merise-studio;
