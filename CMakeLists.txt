@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(MeriseStudio VERSION 1.1.0 LANGUAGES CXX)
+project(MeriseStudio VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)

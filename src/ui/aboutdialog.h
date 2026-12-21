@@ -39,7 +39,7 @@ public:
                "<b>Merise Studio %1</b><br/>"
                "Logiciel libre de modélisation Merise pédagogique et professionnel<br/>"
                "<i>Créateurs : <b>Metoushela Walker</b> et <b>Digital Mind</b></i>"
-               "</div>").arg(QStringLiteral("1.1.0")));
+               "</div>").arg(QStringLiteral("2.0.0")));
         subtitle->setTextFormat(Qt::RichText);
         subtitle->setWordWrap(true);
         lay->addWidget(subtitle);
@@ -69,9 +69,11 @@ public:
             "<ul>"
             "<li><b>Mocodo</b> (licence MIT) — approche texte ↔ MCD et réarrangement pédagogique.</li>"
             "<li><b>AnalyseSI</b> (licence GNU GPL) — flux MCD → MLD → SQL hors-ligne (inspiration conceptuelle uniquement).</li>"
+            "<li><b>Katyusha! MCD</b> (licence GNU GPL) — support multi-SGBD et identifiants relatifs (inspiration conceptuelle uniquement).</li>"
             "<li><b>JMerise</b> (logiciel propriétaire) — référence Merise 2 : héritage, réflexives, identifiants relatifs (inspiration fonctionnelle uniquement).</li>"
             "<li><b>drawDB</b> (licence AGPL-3.0) — ergonomie moderne SQL ↔ schéma (inspiration UI/UX uniquement).</li>"
             "<li><b>draw.io / diagrams.net</b> (Apache-2.0, restriction sur les stencils) — ergonomie bureau : règles, mini-carte, guides d'alignement (toutes les icônes de Merise Studio sont dessinées de zéro).</li>"
+            "<li><b>Qt Advanced Docking System</b> (LGPL-2.1+) — étudié ; panneaux natifs <code>QDockWidget</code> retenus pour limiter les dépendances externes.</li>"
             "<li><b>Qt 6 Widgets / SVG / Test</b> (LGPL-3.0) — socle graphique multiplateforme.</li>"
             "</ul>"));
         tabs->addTab(creditsTab, tr("Sources & Licences"));

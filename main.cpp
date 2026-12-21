@@ -10,7 +10,7 @@ int main(int argc, char* argv[])
     app.setOrganizationName(QStringLiteral("Digital Mind"));
     app.setOrganizationDomain(QStringLiteral("digitalmind.local"));
     app.setApplicationName(QStringLiteral("Merise Studio"));
-    app.setApplicationVersion(QStringLiteral("1.1.0"));
+    app.setApplicationVersion(QStringLiteral("2.0.0"));
     app.setStyle(QStringLiteral("Fusion"));
     app.setWindowIcon(QIcon(QStringLiteral(":/logo/merise-studio-icone.svg")));
 
