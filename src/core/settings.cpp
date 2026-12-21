@@ -2,6 +2,7 @@
 
 #include <QJsonDocument>
 #include <QPageSize>
+#include <QRectF>
 #include <QSettings>
 #include <QStandardPaths>
 

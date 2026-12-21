@@ -692,7 +692,7 @@ void DiagramScene::matchSizeSelected(geom::MatchSizeMode mode)
     const auto sizes = geom::computeMatchedSizes(rects, mode);
     for (int i = 0; i < shapes.size(); ++i) {
         ShapeItem* s = shapes[i];
-        s->prepareGeometryChange();
+        s->aboutToChange();
         for (LinkItem* l : s->links) if (l) l->aboutToChange();
         s->size = QSizeF(sizes[size_t(i)].w, sizes[size_t(i)].h);
         s->customSized = true;
@@ -842,7 +842,7 @@ void DiagramScene::applyShapeProperties(ShapeItem* s, const QString& text, const
     if (!s) return;
     const QJsonObject before = recordUndo ? toJson() : QJsonObject();
     const bool textChanged = (s->text != text);
-    s->prepareGeometryChange();
+    s->aboutToChange();
     for (LinkItem* l : s->links) if (l) l->aboutToChange();
     s->text = text;
     s->description = description;
@@ -1147,7 +1147,7 @@ void DiagramScene::mouseMoveEvent(QGraphicsSceneMouseEvent* e)
             else
                 r.setBottom(r.top() + minSz.height());
         }
-        m_resizeTarget->prepareGeometryChange();
+        m_resizeTarget->aboutToChange();
         for (LinkItem* l : m_resizeTarget->links) if (l) l->aboutToChange();
         const bool oldSnap = snapSuspended();
         snapSuspended() = true;

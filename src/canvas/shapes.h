@@ -160,6 +160,8 @@ public:
         update();
     }
 
+    void aboutToChange() { prepareGeometryChange(); }
+
     void autoSize()
     {
         prepareGeometryChange();
