@@ -5,8 +5,12 @@
 
 #include <QFile>
 #include <QImage>
+#include <QPainter>
+#include <QRegularExpression>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
+#include <cmath>
 
 using namespace merise;
 
@@ -460,6 +464,111 @@ private slots:
         const QPalette darkPal = SettingsManager::instance().buildPalette();
         QVERIFY(darkPal.color(QPalette::Active, QPalette::Window).lightness() < 80);
         QVERIFY(darkPal.color(QPalette::Active, QPalette::WindowText).lightness() > 180);
+    }
+
+    void testLargeDiagramExpandsAndExportsWithoutClipping()
+    {
+        DiagramScene scene;
+        const QRectF basePage = scene.pageRect();
+        const qreal dx = basePage.width() * 0.9;
+        const qreal dy = basePage.height() * 0.9;
+
+        // Place 4 entities outside all 4 corners of the single initial page
+        scene.addShapeAt(Kind::Entity, QPointF(-dx, -dy), QStringLiteral("ENT_TL"));
+        scene.addShapeAt(Kind::Entity, QPointF(dx, -dy), QStringLiteral("ENT_TR"));
+        scene.addShapeAt(Kind::Entity, QPointF(-dx, dy), QStringLiteral("ENT_BL"));
+        scene.addShapeAt(Kind::Entity, QPointF(dx, dy), QStringLiteral("ENT_BR"));
+
+        // 1. Scene auto-expands in all 4 directions
+        const QRectF sr = scene.sceneRect();
+        const QRectF cb = scene.contentBounds(0.0);
+        QVERIFY(sr.contains(cb));
+
+        // 2. Page grid expands beyond 1 page in both axes
+        QRectF gridRect;
+        const QPair<int, int> dims = scene.pageGridDimensions(&gridRect);
+        QVERIFY(dims.first >= 2);
+        QVERIFY(dims.second >= 2);
+        QVERIFY(gridRect.contains(cb));
+
+        // 3. Grid is painted even outside the initial page bounds (draw.io style)
+        const QRectF farRect(gridRect.right() + 100.0, gridRect.bottom() + 100.0, 200.0, 200.0);
+        QImage bgImg(200, 200, QImage::Format_ARGB32);
+        bgImg.fill(Qt::transparent);
+        {
+            QPainter pt(&bgImg);
+            scene.render(&pt, QRectF(0, 0, 200, 200), farRect);
+        }
+        QSet<QRgb> bgColors;
+        for (int y = 0; y < bgImg.height(); ++y)
+            for (int x = 0; x < bgImg.width(); ++x)
+                bgColors.insert(bgImg.pixel(x, y));
+        QVERIFY(bgColors.size() >= 2); // background fill + grid lines
+
+        // 4. Exports contain the entire diagram with zero clipping
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // PNG: all 4 outer corners contain drawn pixels (entities)
+        const QString pngPath = dir.filePath(QStringLiteral("large.png"));
+        QVERIFY(scene.exportToPng(pngPath));
+        QImage png(pngPath);
+        QVERIFY(!png.isNull());
+        auto hasInk = [](const QImage& img, const QRect& box) {
+            for (int y = box.top(); y < box.bottom(); y += 2) {
+                for (int x = box.left(); x < box.right(); x += 2) {
+                    const QColor c(img.pixel(x, y));
+                    if (c.red() < 245 || c.green() < 245 || c.blue() < 245) return true;
+                }
+            }
+            return false;
+        };
+        const int qw = qMax(1, png.width() / 4);
+        const int qh = qMax(1, png.height() / 4);
+        QVERIFY(hasInk(png, QRect(0, 0, qw, qh)));
+        QVERIFY(hasInk(png, QRect(png.width() - qw, 0, qw, qh)));
+        QVERIFY(hasInk(png, QRect(0, png.height() - qh, qw, qh)));
+        QVERIFY(hasInk(png, QRect(png.width() - qw, png.height() - qh, qw, qh)));
+
+        // SVG: all 4 entity labels are present
+        const QString svgPath = dir.filePath(QStringLiteral("large.svg"));
+        QVERIFY(scene.exportToSvg(svgPath));
+        QFile svgFile(svgPath);
+        QVERIFY(svgFile.open(QIODevice::ReadOnly));
+        const QString svgText = QString::fromUtf8(svgFile.readAll());
+        QVERIFY(svgText.contains(QStringLiteral("ENT_TL")));
+        QVERIFY(svgText.contains(QStringLiteral("ENT_TR")));
+        QVERIFY(svgText.contains(QStringLiteral("ENT_BL")));
+        QVERIFY(svgText.contains(QStringLiteral("ENT_BR")));
+
+        // PDF: FitOnePage = 1 page, MultiPage = dims.first * dims.second (>= 4)
+        auto countPdfPages = [](const QString& path) {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly)) return -1;
+            const QByteArray bytes = f.readAll();
+            if (!bytes.startsWith("%PDF-")) return -1;
+            const QString txt = QString::fromLatin1(bytes);
+            const QRegularExpression rx(QStringLiteral("/Type\\s*/Page(?![sA-Za-z])"));
+            int count = 0;
+            auto it = rx.globalMatch(txt);
+            while (it.hasNext()) { it.next(); ++count; }
+            return count;
+        };
+
+        const QString pdfFit = dir.filePath(QStringLiteral("large_fit.pdf"));
+        QVERIFY(scene.exportToPdf(pdfFit, DiagramScene::PdfExportMode::FitOnePage));
+        QCOMPARE(countPdfPages(pdfFit), 1);
+
+        const QString pdfMulti = dir.filePath(QStringLiteral("large_multi.pdf"));
+        QVERIFY(scene.exportToPdf(pdfMulti, DiagramScene::PdfExportMode::MultiPage));
+        QCOMPARE(countPdfPages(pdfMulti), dims.first * dims.second);
+        QVERIFY(countPdfPages(pdfMulti) >= 4);
+
+        // 5. fitPageToContent recenters content onto pageRect().center()
+        scene.fitPageToContent();
+        const QPointF diff = scene.contentBounds(0.0).center() - scene.pageRect().center();
+        QVERIFY(std::abs(diff.x()) <= SettingsManager::instance().settings().gridSize);
+        QVERIFY(std::abs(diff.y()) <= SettingsManager::instance().settings().gridSize);
     }
 };
 

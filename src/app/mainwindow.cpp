@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -598,6 +599,15 @@ void MainWindow::buildMenusAndToolbar()
     mView->addAction(aZoomOut);
     mView->addAction(aZoom100);
     mView->addAction(aFit);
+    mView->addAction(tr("Centrer la vue sur le schéma"), [this] {
+        if (auto* d = currentDoc()) d->view->centerOnContent();
+    });
+    mView->addAction(tr("Ajuster la page au contenu"), [this] {
+        if (auto* d = currentDoc()) {
+            d->scene->fitPageToContent();
+            d->view->centerOnContent();
+        }
+    });
     mView->addSeparator();
     mView->addAction(m_actGrid);
     mView->addAction(m_actRulers);
@@ -970,11 +980,41 @@ void MainWindow::exportPdf()
         QMessageBox::information(this, tr("Export PDF"), tr("Le schéma est vide."));
         return;
     }
+
+    const QPair<int, int> dims = doc->scene->pageGridDimensions();
+    const int pageCount = dims.first * dims.second;
+
+    QDialog modeDlg(this);
+    modeDlg.setWindowTitle(tr("Options d'export PDF"));
+    auto* lay = new QVBoxLayout(&modeDlg);
+    lay->addWidget(new QLabel(tr("Comment exporter l'ensemble du schéma en PDF ?")));
+
+    auto* rbFit = new QRadioButton(tr("Ajuster tout le schéma sur une seule page"));
+    auto* rbMulti = new QRadioButton(
+        tr("Répartir sur plusieurs pages (%1 x %2 = %3 page(s))")
+            .arg(dims.first).arg(dims.second).arg(pageCount));
+    rbFit->setChecked(true);
+    lay->addWidget(rbFit);
+    lay->addWidget(rbMulti);
+
+    auto* bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(bb, &QDialogButtonBox::accepted, &modeDlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &modeDlg, &QDialog::reject);
+    lay->addWidget(bb);
+    if (modeDlg.exec() != QDialog::Accepted) return;
+
+    const auto mode = rbMulti->isChecked()
+        ? DiagramScene::PdfExportMode::MultiPage
+        : DiagramScene::PdfExportMode::FitOnePage;
+
     QString p = QFileDialog::getSaveFileName(this, tr("Exporter en PDF"), QString(), tr("Document PDF (*.pdf)"));
     if (p.isEmpty()) return;
     if (!p.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) p += QStringLiteral(".pdf");
-    if (!doc->scene->exportToPdf(p)) QMessageBox::warning(this, tr("Erreur"), tr("Échec de l'export PDF."));
-    else m_statusMsg->setText(tr("PDF exporté : %1").arg(QFileInfo(p).fileName()));
+    if (!doc->scene->exportToPdf(p, mode)) QMessageBox::warning(this, tr("Erreur"), tr("Échec de l'export PDF."));
+    else m_statusMsg->setText(tr("PDF exporté (%1) : %2")
+                                  .arg(mode == DiagramScene::PdfExportMode::MultiPage
+                                       ? tr("%1 page(s)").arg(pageCount) : tr("1 page"))
+                                  .arg(QFileInfo(p).fileName()));
 }
 
 void MainWindow::exportSvg()
