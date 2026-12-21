@@ -206,7 +206,7 @@ inline QString pkTypeOf(ShapeItem* e)
 
 inline QString sqlColumnType(const AttributeDef& a, SqlDialect dialect, bool isPkColumn)
 {
-    QString t = a.type.trimmed().isEmpty() ? QStringLiteral("VARCHAR(100)") : a.type.trimmed().toUpperCase();
+    QString t = a.type.trimmed().isEmpty() ? QStringLiteral("VARCHAR(100)") : a.type.trimmed().toUpper();
     if (a.autoIncrement && isPkColumn) {
         if (dialect == SqlDialect::PostgreSQL) return QStringLiteral("SERIAL");
         if (dialect == SqlDialect::SQLite)     return QStringLiteral("INTEGER");
@@ -361,7 +361,15 @@ inline QList<DictionaryEntry> buildDataDictionary(const DiagramScene* sc)
             e.entityOrAssoc = owner;
             e.code = safeIdent(a.name);
             e.type = a.type.trimmed().isEmpty() ? QStringLiteral("VARCHAR(100)") : a.type.trimmed().toUpper();
-            e.constraints = a.constraintLabel();
+            QStringList flags;
+            if (a.primaryKey) flags << QStringLiteral("PK");
+            if (a.notNull || a.primaryKey) flags << QStringLiteral("NOT NULL");
+            if (a.unique && !a.primaryKey) flags << QStringLiteral("UNIQUE");
+            if (a.autoIncrement) flags << QStringLiteral("AUTO_INCREMENT");
+            if (!a.defaultValue.trimmed().isEmpty()) {
+                flags << QStringLiteral("DEFAULT ") + a.defaultValue.trimmed();
+            }
+            e.constraints = flags.join(QStringLiteral(", "));
             e.description = s->description;
             e.isKey = a.primaryKey;
             out.append(e);
