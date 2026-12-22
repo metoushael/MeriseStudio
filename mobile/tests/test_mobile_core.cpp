@@ -1,3 +1,4 @@
+#include "../src/mobilecontroller.h"
 #include "../src/mobileengine.h"
 #include "../src/mobileexporter.h"
 #include "../src/mobiletypes.h"
@@ -5,6 +6,10 @@
 #include <QFile>
 #include <QImage>
 #include <QJsonDocument>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlError>
+#include <QQuickStyle>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -176,6 +181,23 @@ private slots:
         DocumentData complete;
         loadCompleteExample(complete);
         QCOMPARE(merise::learn::evaluateExercise(exos[2], computeModelStats(complete)).percent(), 100);
+    }
+
+    void testQmlMainLoadsWithoutErrors()
+    {
+        QQuickStyle::setStyle(QStringLiteral("Material"));
+        MobileController ctrl;
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        QObject::connect(&engine, &QQmlApplicationEngine::warnings, &engine,
+                         [&warnings](const QList<QQmlError>& errs) {
+            for (const auto& e : errs) warnings << e.toString();
+        });
+        engine.rootContext()->setContextProperty(QStringLiteral("ctrl"), &ctrl);
+        engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+        QCoreApplication::processEvents();
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QStringLiteral("\n"))));
+        QVERIFY2(!engine.rootObjects().isEmpty(), "qrc:/qml/Main.qml failed to create root object");
     }
 };
 

@@ -111,7 +111,7 @@ Item {
     Canvas {
         id: sceneCanvas
         anchors.fill: parent
-        renderStrategy: Canvas.Threaded
+        renderStrategy: Canvas.Cooperative
 
         function borderPoint(s, tx, ty) {
             var dx = tx - s.x
@@ -601,7 +601,7 @@ Item {
             }
             Rectangle {
                 width: 72; height: 28; radius: 14
-                color: "rgba(255,255,255,0.22)"
+                color: Qt.rgba(1, 1, 1, 0.22)
                 Text { anchors.centerIn: parent; text: "Annuler"; color: "#FFFFFF"; font.pixelSize: 12 }
                 MouseArea { anchors.fill: parent; onClicked: ctrl.cancelConnect() }
             }
