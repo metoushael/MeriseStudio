@@ -176,6 +176,14 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED_APK"
           echo "=== APK metadata ==="
           "$BUILD_TOOLS/aapt2" dump badging "$SIGNED_APK" | head -n 25 || true
+          echo "=== Verify QML plugins bundled ==="
+          QML_LIST=$(unzip -l "$SIGNED_APK" | grep -iE 'libqml|QuickControls2|QuickDialogs2|QuickLayouts|Material' || true)
+          echo "$QML_LIST"
+          for must in QuickControls2 QuickDialogs2 QuickLayouts Material; do
+            if ! echo "$QML_LIST" | grep -qi "$must"; then
+              echo "::warning::QML module not found by name in APK: $must"
+            fi
+          done
           ls -lh "$SIGNED_APK"
       - uses: actions/upload-artifact@v4
         with:
