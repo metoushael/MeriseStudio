@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/Main.qml</file>
+        <file>qml/Theme.qml</file>
+        <file>qml/DiagramCanvas.qml</file>
+        <file>qml/ShapePaletteSheet.qml</file>
+        <file>qml/InspectorSheet.qml</file>
+        <file>qml/ToolsPage.qml</file>
+        <file>qml/LearnPage.qml</file>
+        <file>qml/FilePage.qml</file>
+        <file>qml/components/SectionCard.qml</file>
+        <file>qml/components/ChipSelector.qml</file>
+        <file alias="logo/merise-studio-icone.png">../logo/merise-studio-icone.png</file>
+    </qresource>
+</RCC>
