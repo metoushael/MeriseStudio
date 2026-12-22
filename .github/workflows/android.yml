@@ -82,16 +82,34 @@ jobs:
           mkdir -p mobile/android/res/drawable
           cp logo/merise-studio-icone.png mobile/android/res/drawable/icon.png
       - name: Configurer et compiler APK Android (arm64-v8a)
-        env:
-          QT_HOST_PATH: '${{ runner.temp }}/qt_host/6.8.3/gcc_64'
-          QT_ANDROID_ROOT: '${{ runner.temp }}/qt_android/6.8.3/android_arm64_v8a'
         run: |
-          set -o pipefail
-          "$QT_ANDROID_ROOT/bin/qt-cmake" -S mobile -B build_android -G Ninja \
+          set -euo pipefail
+          QT_HOST_PATH=$(find "${{ runner.temp }}/qt_host" -maxdepth 4 -type d -name gcc_64 | head -n 1)
+          QT_ANDROID_ROOT=$(find "${{ runner.temp }}/qt_android" -maxdepth 4 -type d -name android_arm64_v8a | head -n 1)
+          echo "QT_HOST_PATH=${QT_HOST_PATH:-MISSING}"
+          echo "QT_ANDROID_ROOT=${QT_ANDROID_ROOT:-MISSING}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-MISSING}"
+          if [ -z "${QT_HOST_PATH}" ] || [ -z "${QT_ANDROID_ROOT}" ]; then
+            echo "::error::Missing Qt host or android directory"
+            find "${{ runner.temp }}" -maxdepth 4 || true
+            exit 1
+          fi
+          QT_CMAKE="${QT_ANDROID_ROOT}/bin/qt-cmake"
+          if [ ! -x "$QT_CMAKE" ]; then
+            echo "::error::qt-cmake not found at $QT_CMAKE"
+            ls -la "$QT_ANDROID_ROOT/bin" || true
+            exit 1
+          fi
+          NDK_PATH="${ANDROID_HOME}/ndk/26.1.10909125"
+          if [ ! -d "$NDK_PATH" ]; then
+            NDK_PATH=$(find "${ANDROID_HOME}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          fi
+          echo "NDK_PATH=$NDK_PATH"
+          "$QT_CMAKE" -S mobile -B build_android -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DQT_HOST_PATH="$QT_HOST_PATH" \
             -DANDROID_SDK_ROOT="$ANDROID_HOME" \
-            -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/26.1.10909125" \
+            -DANDROID_NDK_ROOT="$NDK_PATH" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-24 \
             -DBUILD_TESTING=OFF 2>&1 | tee android_cfg.log

@@ -386,6 +386,16 @@ MeriseReport checkDocument(const DocumentData& doc)
     const auto tables = shapesOf(doc, Kind::Table);
     const auto inherits = shapesOf(doc, Kind::Inheritance);
 
+    // Subclasses linked as children of an Inheritance node inherit their parent's PK
+    QSet<int> inheritedChildUids;
+    for (const ShapeData* ih : inherits) {
+        for (const LinkData* l : doc.linksForShape(ih->uid)) {
+            if (l->aUid == ih->uid && l->style == LinkStyle::Inheritance) {
+                inheritedChildUids.insert(l->bUid);
+            }
+        }
+    }
+
     if (entities.isEmpty() && assocs.isEmpty() && tables.isEmpty()) {
         push(Severity::Info, QStringLiteral("EMPTY"),
              QStringLiteral("Le schéma est vide."),
@@ -420,7 +430,7 @@ MeriseReport checkDocument(const DocumentData& doc)
                      QStringLiteral("Choisissez un nom plus explicite (ex: %1_val).").arg(safeIdent(a.name)), e->uid);
             }
         }
-        if (pkCount == 0) {
+        if (pkCount == 0 && !inheritedChildUids.contains(e->uid)) {
             push(Severity::Error, QStringLiteral("NO_PK"),
                  QStringLiteral("L'entité « %1 » n'a aucun identifiant (#PK).").arg(name),
                  QStringLiteral("Ouvrez l'Inspecteur et marquez un attribut comme clé primaire."), e->uid);
@@ -1027,32 +1037,37 @@ void loadCompleteExample(DocumentData& doc)
         doc.links.append(l);
     };
 
-    const int pers = mk(Kind::Entity, QStringLiteral("PERSONNE\n#id_personne : INT\nnom : VARCHAR(80)"), 0, -240);
-    const int inh = mk(Kind::Inheritance, QStringLiteral("XT"), 0, -130);
-    const int emp = mk(Kind::Entity, QStringLiteral("EMPLOYE\nmatricule : VARCHAR(20)"), -220, -20);
-    const int cli = mk(Kind::Entity, QStringLiteral("CLIENT\nemail : VARCHAR(120)"), 220, -20);
+    const int pers = mk(Kind::Entity, QStringLiteral("PERSONNE\n#id_personne : INT\nnom : VARCHAR(80)\nemail : VARCHAR(120)"), 0, -280);
+    const int inh = mk(Kind::Inheritance, QStringLiteral("XT"), 0, -150);
+    const int cli = mk(Kind::Entity, QStringLiteral("CLIENT\nremise : DECIMAL(4,2)"), -220, -40);
+    const int emp = mk(Kind::Entity, QStringLiteral("EMPLOYE\nposte : VARCHAR(60)"), 180, -40);
+    const int enc = mk(Kind::Association, QStringLiteral("ENCADRER"), 440, -40);
 
-    const int mgr = mk(Kind::Association, QStringLiteral("MANAGER"), -440, -20);
-    const int bat = mk(Kind::Entity, QStringLiteral("BATIMENT\n#id_batiment : INT\nnom_bat : VARCHAR(60)"), -220, 180);
-    const int comp = mk(Kind::Association, QStringLiteral("COMPTER"), -20, 180);
-    const int salle = mk(Kind::Entity, QStringLiteral("SALLE\n#num_salle : INT\ncapacite : INT"), 180, 180);
+    const int pas = mk(Kind::Association, QStringLiteral("PASSER"), -220, 120);
+    const int cmd = mk(Kind::Entity, QStringLiteral("COMMANDE\n#id_commande : INT\ndate_cmd : DATE"), 0, 120);
+    const int app = mk(Kind::Association, QStringLiteral("COMPRENDRE"), 220, 120);
+    const int lig = mk(Kind::Entity, QStringLiteral("LIGNE\n#num_ligne : INT\nquantite : INT"), 440, 120);
 
-    const int res = mk(Kind::Association, QStringLiteral("RESERVER\ndate_res : DATE"), 180, 40);
-    const int mat = mk(Kind::Entity, QStringLiteral("MATERIEL\n#id_mat : INT\nlibelle : VARCHAR(80)"), 420, 40);
+    const int liv = mk(Kind::Association, QStringLiteral("LIVRER\ndate_liv : DATE\nqte_livree : INT"), 0, 280);
+    const int pro = mk(Kind::Entity, QStringLiteral("PRODUIT\n#id_produit : INT\nlibelle : VARCHAR(100)\nprix : DECIMAL(8,2)"), -260, 280);
+    const int ent = mk(Kind::Entity, QStringLiteral("ENTREPOT\n#id_entrepot : INT\nville : VARCHAR(80)"), 260, 280);
 
     lnk(pers, inh, QString(), QString(), QString(), LinkStyle::Inheritance);
-    lnk(inh, emp, QString(), QString(), QString(), LinkStyle::Inheritance);
     lnk(inh, cli, QString(), QString(), QString(), LinkStyle::Inheritance);
+    lnk(inh, emp, QString(), QString(), QString(), LinkStyle::Inheritance);
 
-    lnk(emp, mgr, QStringLiteral("0,n"), QString(), QStringLiteral("chef"));
-    lnk(emp, mgr, QStringLiteral("0,1"), QString(), QStringLiteral("subordonne"));
+    lnk(emp, enc, QStringLiteral("0,n"), QString(), QStringLiteral("manager"));
+    lnk(emp, enc, QStringLiteral("0,1"), QString(), QStringLiteral("subordonne"));
 
-    lnk(bat, comp, QStringLiteral("1,n"), QString());
-    lnk(salle, comp, QStringLiteral("1,1"), QString(), QString(), LinkStyle::Relative, true);
+    lnk(cli, pas, QStringLiteral("0,n"), QString());
+    lnk(cmd, pas, QStringLiteral("1,1"), QString());
 
-    lnk(cli, res, QStringLiteral("0,n"), QString());
-    lnk(salle, res, QStringLiteral("0,n"), QString());
-    lnk(mat, res, QStringLiteral("0,n"), QString());
+    lnk(cmd, app, QStringLiteral("1,n"), QString());
+    lnk(lig, app, QStringLiteral("1,1"), QString(), QString(), LinkStyle::Relative, true);
+
+    lnk(cmd, liv, QStringLiteral("0,n"), QString());
+    lnk(pro, liv, QStringLiteral("0,n"), QString());
+    lnk(ent, liv, QStringLiteral("0,n"), QString());
 }
 
 } // namespace merise_mobile
