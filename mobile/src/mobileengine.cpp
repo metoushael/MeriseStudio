@@ -751,10 +751,10 @@ MldSqlResult generateMldAndSql(const DocumentData& doc, SqlDialect dialect)
 SqlImportResult importSqlToDocument(DocumentData& doc, const QString& sqlText, bool asMcd)
 {
     SqlImportResult res;
-    const auto parsed = sql::parseSqlDdl(sqlText.toStdString());
+    const auto parsed = merise::sqlp::parseSqlDdl(sqlText.toStdString());
     for (const auto& d : parsed.diagnostics) {
         const QString msg = QString::fromStdString(d.message);
-        if (d.severity == sql::DiagSeverity::Error) res.errors << msg;
+        if (d.severity == merise::sqlp::DiagSeverity::Error) res.errors << msg;
         else res.warnings << msg;
     }
     if (!res.errors.isEmpty() || parsed.tables.empty()) {
@@ -884,30 +884,30 @@ SqlImportResult importSqlToDocument(DocumentData& doc, const QString& sqlText, b
 void applyAutoLayout(DocumentData& doc)
 {
     if (doc.shapes.isEmpty()) return;
-    std::vector<layout::Node> nodes;
-    std::vector<layout::Edge> edges;
+    std::vector<merise::layout::Node> nodes;
+    std::vector<merise::layout::Edge> edges;
     QHash<int, std::size_t> uidToNode;
 
     nodes.reserve(doc.shapes.size());
     for (int i = 0; i < doc.shapes.size(); ++i) {
         const auto& s = doc.shapes[i];
         uidToNode.insert(s.uid, std::size_t(i));
-        nodes.push_back(layout::Node{s.x, s.y, s.w, s.h, s.kind == Kind::Inheritance ? 1 : 0});
+        nodes.push_back(merise::layout::Node{s.x, s.y, s.w, s.h, s.kind == Kind::Inheritance ? 1 : 0});
     }
     for (const auto& l : doc.links) {
         if (!uidToNode.contains(l.aUid) || !uidToNode.contains(l.bUid)) continue;
-        edges.push_back(layout::Edge{
+        edges.push_back(merise::layout::Edge{
             uidToNode.value(l.aUid),
             uidToNode.value(l.bUid),
             l.arrow || l.style == LinkStyle::Inheritance
         });
     }
 
-    layout::Options opts;
+    merise::layout::Options opts;
     opts.spacingX = 90.0;
     opts.spacingY = 85.0;
     opts.iterations = 180;
-    const auto pts = layout::computeAutoLayout(nodes, edges, opts);
+    const auto pts = merise::layout::computeAutoLayout(nodes, edges, opts);
     for (int i = 0; i < doc.shapes.size() && std::size_t(i) < pts.size(); ++i) {
         doc.shapes[i].x = qRound(pts[i].x / 20.0) * 20.0;
         doc.shapes[i].y = qRound(pts[i].y / 20.0) * 20.0;
@@ -915,9 +915,9 @@ void applyAutoLayout(DocumentData& doc)
 }
 
 // ---------------------------------------------------------------- Learning Stats
-learn::ModelStats computeModelStats(const DocumentData& doc)
+merise::learn::ModelStats computeModelStats(const DocumentData& doc)
 {
-    learn::ModelStats st;
+    merise::learn::ModelStats st;
     for (const auto& s : doc.shapes) {
         if (s.kind == Kind::Entity) st.entityNames.push_back(s.title().toStdString());
         else if (s.kind == Kind::Association) {

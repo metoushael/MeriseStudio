@@ -62,13 +62,14 @@ jobs:
           version: '6.8.3'
           host: 'linux'
           target: 'desktop'
+          arch: 'linux_gcc_64'
           set-env: 'false'
           dir: '${{ runner.temp }}/qt_host'
       - name: Installer Qt 6.8.3 Android (arm64-v8a)
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
-          host: 'linux'
+          host: 'all_os'
           target: 'android'
           arch: 'android_arm64_v8a'
           dir: '${{ runner.temp }}/qt_android'

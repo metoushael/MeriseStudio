@@ -166,16 +166,16 @@ private slots:
 
     void testLearningEvaluationMatchesDesktop()
     {
-        const auto exos = learn::builtinExercises();
+        const auto exos = merise::learn::builtinExercises();
         QVERIFY(exos.size() >= 3);
 
         DocumentData simple;
         loadSimpleExample(simple);
-        QCOMPARE(learn::evaluateExercise(exos[0], computeModelStats(simple)).percent(), 100);
+        QCOMPARE(merise::learn::evaluateExercise(exos[0], computeModelStats(simple)).percent(), 100);
 
         DocumentData complete;
         loadCompleteExample(complete);
-        QCOMPARE(learn::evaluateExercise(exos[2], computeModelStats(complete)).percent(), 100);
+        QCOMPARE(merise::learn::evaluateExercise(exos[2], computeModelStats(complete)).percent(), 100);
     }
 };
 

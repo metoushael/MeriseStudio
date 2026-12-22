@@ -23,7 +23,7 @@ MldSqlResult generateMldAndSql(const DocumentData& doc, SqlDialect dialect = Sql
 SqlImportResult importSqlToDocument(DocumentData& doc, const QString& sqlText, bool asMcd);
 void applyAutoLayout(DocumentData& doc);
 
-learn::ModelStats computeModelStats(const DocumentData& doc);
+merise::learn::ModelStats computeModelStats(const DocumentData& doc);
 
 void loadSimpleExample(DocumentData& doc);
 void loadCompleteExample(DocumentData& doc);

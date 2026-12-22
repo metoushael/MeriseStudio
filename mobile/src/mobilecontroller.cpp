@@ -697,8 +697,8 @@ QVariantMap MobileController::importSqlText(const QString& sql, bool asMcd)
 void MobileController::analyzeFunctionalDeps(const QString& attrsCsv, const QString& fdsText)
 {
     std::vector<std::string> errors;
-    const auto attrs = fd::parseAttrList(attrsCsv.toStdString());
-    const auto fds = fd::parseFDText(fdsText.toStdString(), &errors);
+    const auto attrs = merise::fd::parseAttrList(attrsCsv.toStdString());
+    const auto fds = merise::fd::parseFDText(fdsText.toStdString(), &errors);
     if (!errors.empty()) {
         QStringList errList;
         for (const auto& e : errors) errList << QString::fromStdString(e);
@@ -711,23 +711,23 @@ void MobileController::analyzeFunctionalDeps(const QString& attrsCsv, const QStr
         emit fdChanged();
         return;
     }
-    const auto an = fd::analyze(attrs, fds);
+    const auto an = merise::fd::analyze(attrs, fds);
     QStringList lines;
     lines << QStringLiteral("Forme normale atteinte : %1").arg(QString::fromStdString(an.highestForm));
     lines << QStringLiteral("Clés candidates :");
     for (const auto& k : an.candidateKeys) {
-        lines << QStringLiteral("  - { %1 }").arg(QString::fromStdString(fd::formatSet(k)));
+        lines << QStringLiteral("  - { %1 }").arg(QString::fromStdString(merise::fd::formatSet(k)));
     }
     lines << QStringLiteral("\nCouverture minimale :");
     for (const auto& f : an.minimalCover) {
-        lines << QStringLiteral("  - %1").arg(QString::fromStdString(fd::formatFD(f)));
+        lines << QStringLiteral("  - %1").arg(QString::fromStdString(merise::fd::formatFD(f)));
     }
     if (!an.violations.empty()) {
         lines << QStringLiteral("\nViolations détectées :");
         for (const auto& v : an.violations) {
             lines << QStringLiteral("  [%1] %2 : %3")
                          .arg(QString::fromStdString(v.normalForm),
-                              QString::fromStdString(fd::formatFD(v.fd)),
+                              QString::fromStdString(merise::fd::formatFD(v.fd)),
                               QString::fromStdString(v.explanation));
         }
     } else {
@@ -741,7 +741,7 @@ void MobileController::analyzeFunctionalDeps(const QString& attrsCsv, const QStr
 QVariantList MobileController::lessons() const
 {
     QVariantList out;
-    for (const auto& l : learn::builtinLessons()) {
+    for (const auto& l : merise::learn::builtinLessons()) {
         QVariantMap m;
         m[QStringLiteral("title")] = QString::fromStdString(l.title);
         m[QStringLiteral("summary")] = QString::fromStdString(l.summary);
@@ -756,8 +756,8 @@ QVariantList MobileController::exercises() const
 {
     QVariantList out;
     const auto stats = computeModelStats(m_doc);
-    for (const auto& ex : learn::builtinExercises()) {
-        const auto ev = learn::evaluateExercise(ex, stats);
+    for (const auto& ex : merise::learn::builtinExercises()) {
+        const auto ev = merise::learn::evaluateExercise(ex, stats);
         QVariantMap m;
         m[QStringLiteral("id")] = QString::fromStdString(ex.id);
         m[QStringLiteral("title")] = QString::fromStdString(ex.title);
@@ -782,7 +782,7 @@ QVariantList MobileController::exercises() const
 QVariantList MobileController::quizQuestions() const
 {
     QVariantList out;
-    for (const auto& q : learn::builtinQuiz()) {
+    for (const auto& q : merise::learn::builtinQuiz()) {
         QVariantMap m;
         m[QStringLiteral("prompt")] = QString::fromStdString(q.prompt);
         QStringList ch;
@@ -798,7 +798,7 @@ QVariantList MobileController::quizQuestions() const
 QVariantList MobileController::glossary() const
 {
     QVariantList out;
-    for (const auto& g : learn::builtinGlossary()) {
+    for (const auto& g : merise::learn::builtinGlossary()) {
         QVariantMap m;
         m[QStringLiteral("term")] = QString::fromStdString(g.term);
         m[QStringLiteral("category")] = QString::fromStdString(g.category);
