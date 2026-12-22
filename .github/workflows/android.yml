@@ -1,0 +1,183 @@
+name: Compiler Merise Studio Mobile (Android)
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      - 'src/core/**'
+      - 'logo/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+jobs:
+  mobile-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer les dependances systeme
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build \
+            libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libfontconfig1-dev \
+            libdbus-1-3 fonts-dejavu-core
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qt5compat'
+      - run: cmake -S mobile -B build_mobile_linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Compiler (Mobile Linux + Tests)
+        run: |
+          set -o pipefail
+          if ! cmake --build build_mobile_linux 2>&1 | tee build_mobile_linux.log; then
+            grep -E "error:|undefined reference|FAILED" build_mobile_linux.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+      - name: Executer les tests mobile
+        run: |
+          set -o pipefail
+          if ! ctest --test-dir build_mobile_linux --output-on-failure 2>&1 | tee ctest_mobile.log; then
+            grep -E "FAIL!|Failed|FAILED|error" ctest_mobile.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+  android-apk:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - qt_arch: android_arm64_v8a
+            abi: arm64-v8a
+            out_name: MeriseStudio-Android-arm64-v8a.apk
+          - qt_arch: android_armv7
+            abi: armeabi-v7a
+            out_name: MeriseStudio-Android-armeabi-v7a.apk
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Installer Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125'
+      - name: Installer Qt 6.8.3 Host (Linux)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          set-env: 'false'
+          dir: '${{ runner.temp }}/qt_host'
+      - name: Installer Qt 6.8.3 Android (${{ matrix.abi }})
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'all_os'
+          target: 'android'
+          arch: '${{ matrix.qt_arch }}'
+          dir: '${{ runner.temp }}/qt_android'
+      - name: Installer outils build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+      - name: Preparer l'icone Android
+        run: |
+          mkdir -p mobile/android/res/drawable
+          cp logo/merise-studio-icone.png mobile/android/res/drawable/icon.png
+      - name: Configurer, compiler et signer APK Android (${{ matrix.abi }})
+        run: |
+          set -euo pipefail
+          QT_HOST_PATH=$(find "${{ runner.temp }}/qt_host" -maxdepth 4 -type d -name gcc_64 | head -n 1)
+          QT_ANDROID_ROOT=$(find "${{ runner.temp }}/qt_android" -maxdepth 4 -type d -name "${{ matrix.qt_arch }}" | head -n 1)
+          echo "QT_HOST_PATH=${QT_HOST_PATH:-MISSING}"
+          echo "QT_ANDROID_ROOT=${QT_ANDROID_ROOT:-MISSING}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-MISSING}"
+          if [ -z "${QT_HOST_PATH}" ] || [ -z "${QT_ANDROID_ROOT}" ]; then
+            echo "::error::Missing Qt host or android directory"
+            find "${{ runner.temp }}" -maxdepth 4 || true
+            exit 1
+          fi
+          TOOLCHAIN="${QT_ANDROID_ROOT}/lib/cmake/Qt6/qt.toolchain.cmake"
+          echo "TOOLCHAIN=$TOOLCHAIN"
+          NDK_PATH="${ANDROID_HOME}/ndk/26.1.10909125"
+          if [ ! -d "$NDK_PATH" ]; then
+            NDK_PATH=$(find "${ANDROID_HOME}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          fi
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/34.0.0"
+          if [ ! -d "$BUILD_TOOLS" ]; then
+            BUILD_TOOLS=$(find "${ANDROID_HOME}/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          fi
+          chmod +x "$BUILD_TOOLS/zipalign" "$BUILD_TOOLS/apksigner" 2>/dev/null || true
+          echo "NDK_PATH=$NDK_PATH"
+          echo "BUILD_TOOLS=$BUILD_TOOLS"
+
+          if ! cmake -S mobile -B build_android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DCMAKE_PREFIX_PATH="$QT_ANDROID_ROOT" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST_PATH" \
+            -DANDROID_SDK_ROOT="$ANDROID_HOME" \
+            -DANDROID_NDK_ROOT="$NDK_PATH" \
+            -DANDROID_ABI="${{ matrix.abi }}" \
+            -DANDROID_PLATFORM=android-24 \
+            -DBUILD_TESTING=OFF 2>&1 | tee android_cfg.log; then
+            tail -n 30 android_cfg.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+          if ! cmake --build build_android --target apk 2>&1 | tee android_build.log; then
+            grep -E "error:|undefined reference|FAILED|FAILURE:" android_build.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+          RAW_APK=$(find build_android -name '*.apk' | head -n 1)
+          echo "RAW_APK=$RAW_APK"
+          if [ -z "$RAW_APK" ]; then
+            echo "::error::No APK produced"
+            exit 1
+          fi
+
+          # Zipalign + sign with v1 (JAR) & v2 signatures so Android 7/8/9+ accept it
+          ALIGNED_APK="build_android/aligned.apk"
+          SIGNED_APK="${{ matrix.out_name }}"
+          KEYSTORE="${{ runner.temp }}/merise_release.keystore"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storepass merisestudio \
+            -keypass merisestudio \
+            -alias merisestudio \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Merise Studio, OU=Digital Mind, O=Digital Mind, L=Bukavu, C=CD"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$RAW_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias merisestudio \
+            --ks-pass pass:merisestudio \
+            --key-pass pass:merisestudio \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+
+          echo "=== Verify signature ==="
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED_APK"
+          echo "=== APK metadata ==="
+          "$BUILD_TOOLS/aapt2" dump badging "$SIGNED_APK" | head -n 25 || true
+          ls -lh "$SIGNED_APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 'android-apk-${{ matrix.abi }}'
+          path: '${{ matrix.out_name }}'
