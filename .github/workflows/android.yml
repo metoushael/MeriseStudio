@@ -104,7 +104,8 @@ jobs:
             find "${{ runner.temp }}" -maxdepth 4 || true
             exit 1
           fi
-          QT_CMAKE="${QT_ANDROID_ROOT}/bin/qt-cmake"
+          TOOLCHAIN="${QT_ANDROID_ROOT}/lib/cmake/Qt6/qt.toolchain.cmake"
+          echo "TOOLCHAIN=$TOOLCHAIN"
           NDK_PATH="${ANDROID_HOME}/ndk/26.1.10909125"
           if [ ! -d "$NDK_PATH" ]; then
             NDK_PATH=$(find "${ANDROID_HOME}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
@@ -113,17 +114,25 @@ jobs:
           if [ ! -d "$BUILD_TOOLS" ]; then
             BUILD_TOOLS=$(find "${ANDROID_HOME}/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
           fi
+          chmod +x "$BUILD_TOOLS/zipalign" "$BUILD_TOOLS/apksigner" 2>/dev/null || true
           echo "NDK_PATH=$NDK_PATH"
           echo "BUILD_TOOLS=$BUILD_TOOLS"
 
-          "$QT_CMAKE" -S mobile -B build_android -G Ninja \
+          if ! cmake -S mobile -B build_android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DCMAKE_PREFIX_PATH="$QT_ANDROID_ROOT" \
             -DCMAKE_BUILD_TYPE=Release \
             -DQT_HOST_PATH="$QT_HOST_PATH" \
             -DANDROID_SDK_ROOT="$ANDROID_HOME" \
             -DANDROID_NDK_ROOT="$NDK_PATH" \
             -DANDROID_ABI="${{ matrix.abi }}" \
             -DANDROID_PLATFORM=android-24 \
-            -DBUILD_TESTING=OFF 2>&1 | tee android_cfg.log
+            -DBUILD_TESTING=OFF 2>&1 | tee android_cfg.log; then
+            tail -n 30 android_cfg.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
           if ! cmake --build build_android --target apk 2>&1 | tee android_build.log; then
             grep -E "error:|undefined reference|FAILED|FAILURE:" android_build.log | head -n 40 | while IFS= read -r line; do
