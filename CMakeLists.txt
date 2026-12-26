@@ -14,6 +14,7 @@ set(CORE_SOURCES
     src/core/sql_parser.h
     src/core/fd.h
     src/core/learning.h
+    src/core/i18n.h
     src/core/icons.h
     src/core/settings.h
     src/core/settings.cpp
@@ -100,7 +101,7 @@ if(BUILD_TESTING)
 
     find_package(Qt6 COMPONENTS Test QUIET)
     if(Qt6Test_FOUND)
-        add_executable(test_qt_canvas tests/test_qt_canvas.cpp)
+        add_executable(test_qt_canvas tests/test_qt_canvas.cpp src/ui/sqleditorwidget.h)
         target_link_libraries(test_qt_canvas PRIVATE merise_core Qt6::Test)
         add_test(NAME test_qt_canvas COMMAND test_qt_canvas)
         set_tests_properties(test_qt_canvas PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

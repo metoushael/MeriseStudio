@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -531,48 +532,103 @@ public:
         root->setContentsMargins(6, 6, 6, 6);
         root->setSpacing(6);
 
+        auto* hint = new QLabel(tr("Les calques organisent vos formes (ex: Fond, Métier, Notes)."));
+        hint->setWordWrap(true);
+        QFont hf = hint->font();
+        hf.setPixelSize(11);
+        hint->setFont(hf);
+        root->addWidget(hint);
+
         m_list = new QListWidget;
+        m_list->setSpacing(2);
         root->addWidget(m_list, 1);
 
-        auto* row = new QHBoxLayout;
-        row->setSpacing(4);
+        auto* row1 = new QHBoxLayout;
+        row1->setSpacing(4);
         m_btnAdd = makeBtn(tr("Ajouter un calque"));
+        m_btnAdd->setText(tr("+ Calque"));
+        m_btnAdd->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         m_btnDel = makeBtn(tr("Supprimer le calque"));
+        m_btnDel->setText(tr("Suppr."));
+        m_btnDel->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         m_btnEye = makeBtn(tr("Afficher / masquer le calque"));
         m_btnLock = makeBtn(tr("Verrouiller / déverrouiller le calque"));
+        row1->addWidget(m_btnAdd);
+        row1->addWidget(m_btnDel);
+        row1->addWidget(m_btnEye);
+        row1->addWidget(m_btnLock);
+        row1->addStretch();
+        root->addLayout(row1);
+
+        auto* row2 = new QHBoxLayout;
+        row2->setSpacing(4);
+        m_btnRename = new QToolButton;
+        m_btnRename->setText(tr("Renommer"));
         m_btnMove = new QToolButton;
-        m_btnMove->setText(tr("Affecter"));
+        m_btnMove->setText(tr("Affecter sélection"));
         m_btnMove->setToolTip(tr("Déplacer les formes sélectionnées vers le calque actif"));
-        row->addWidget(m_btnAdd);
-        row->addWidget(m_btnDel);
-        row->addWidget(m_btnEye);
-        row->addWidget(m_btnLock);
-        row->addStretch();
-        row->addWidget(m_btnMove);
-        root->addLayout(row);
+        m_btnIsolate = new QToolButton;
+        m_btnIsolate->setText(tr("Isoler"));
+        m_btnShowAll = new QToolButton;
+        m_btnShowAll->setText(tr("Tout afficher"));
+        row2->addWidget(m_btnRename);
+        row2->addWidget(m_btnMove);
+        row2->addWidget(m_btnIsolate);
+        row2->addWidget(m_btnShowAll);
+        row2->addStretch();
+        root->addLayout(row2);
 
         connect(m_list, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* cur, QListWidgetItem*) {
             if (m_updating || !m_scene || !cur) return;
             m_scene->setActiveLayer(cur->data(Qt::UserRole).toString());
         });
+        connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* it) {
+            if (m_updating || !m_scene || !it) return;
+            const QString id = it->data(Qt::UserRole).toString();
+            const bool vis = (it->checkState() == Qt::Checked);
+            if (Layer* ly = m_scene->findLayer(id); ly && ly->visible != vis) {
+                m_scene->setLayerVisible(id, vis);
+            }
+        });
         connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* it) {
             if (!m_scene || !it) return;
-            const QString id = it->data(Qt::UserRole).toString();
-            Layer* ly = m_scene->findLayer(id);
-            if (!ly) return;
-            bool ok = false;
-            const QString name = QInputDialog::getText(this, tr("Renommer le calque"), tr("Nom :"),
-                                                       QLineEdit::Normal, ly->name, &ok);
-            if (ok && !name.trimmed().isEmpty()) m_scene->renameLayer(id, name);
+            renameCurrent();
         });
         connect(m_btnAdd, &QToolButton::clicked, this, [this]() {
             if (!m_scene) return;
-            m_scene->addLayer(QString());
+            bool ok = false;
+            const QString def = tr("Calque %1").arg(m_scene->layers.size() + 1);
+            const QString name = QInputDialog::getText(this, tr("Ajouter un calque"), tr("Nom :"),
+                                                       QLineEdit::Normal, def, &ok);
+            if (ok) m_scene->addLayer(name.trimmed().isEmpty() ? def : name.trimmed());
         });
         connect(m_btnDel, &QToolButton::clicked, this, [this]() {
             if (!m_scene || !m_list->currentItem()) return;
-            m_scene->removeLayer(m_list->currentItem()->data(Qt::UserRole).toString());
+            if (m_scene->layers.size() <= 1) {
+                QMessageBox::information(this, tr("Calques"), tr("Au moins un calque doit être conservé."));
+                return;
+            }
+            const QString id = m_list->currentItem()->data(Qt::UserRole).toString();
+            Layer* ly = m_scene->findLayer(id);
+            if (!ly) return;
+            int count = 0;
+            for (ShapeItem* s : m_scene->allShapes()) if (s->layerId == id) ++count;
+            if (count == 0) {
+                m_scene->removeLayer(id, false);
+                return;
+            }
+            QMessageBox box(this);
+            box.setWindowTitle(tr("Supprimer le calque"));
+            box.setText(tr("Le calque « %1 » contient %2 forme(s). Que faire de son contenu ?")
+                            .arg(ly->name).arg(count));
+            auto* bMove = box.addButton(tr("Déplacer vers un autre calque"), QMessageBox::AcceptRole);
+            auto* bDel = box.addButton(tr("Supprimer aussi les formes"), QMessageBox::DestructiveRole);
+            box.addButton(QMessageBox::Cancel);
+            box.exec();
+            if (box.clickedButton() == bMove) m_scene->removeLayer(id, false);
+            else if (box.clickedButton() == bDel) m_scene->removeLayer(id, true);
         });
+        connect(m_btnRename, &QToolButton::clicked, this, [this]() { renameCurrent(); });
         connect(m_btnEye, &QToolButton::clicked, this, [this]() {
             if (!m_scene || !m_list->currentItem()) return;
             const QString id = m_list->currentItem()->data(Qt::UserRole).toString();
@@ -585,7 +641,20 @@ public:
         });
         connect(m_btnMove, &QToolButton::clicked, this, [this]() {
             if (!m_scene || !m_list->currentItem()) return;
+            if (m_scene->selectedShapes().isEmpty() && m_scene->selectedLinks().isEmpty()) {
+                QMessageBox::information(this, tr("Calques"),
+                    tr("Sélectionnez d'abord une ou plusieurs formes sur le schéma."));
+                return;
+            }
             m_scene->moveSelectedToLayer(m_list->currentItem()->data(Qt::UserRole).toString());
+        });
+        connect(m_btnIsolate, &QToolButton::clicked, this, [this]() {
+            if (!m_scene || !m_list->currentItem()) return;
+            m_scene->isolateLayer(m_list->currentItem()->data(Qt::UserRole).toString());
+        });
+        connect(m_btnShowAll, &QToolButton::clicked, this, [this]() {
+            if (!m_scene) return;
+            m_scene->showAllLayers();
         });
 
         refreshIcons();
@@ -594,10 +663,10 @@ public:
     void refreshIcons()
     {
         const QColor ic = SettingsManager::instance().activePalette().textPrimary;
-        m_btnAdd->setIcon(icons::make(icons::Id::Add, ic, 16));
-        m_btnDel->setIcon(icons::make(icons::Id::Remove, ic, 16));
-        m_btnEye->setIcon(icons::make(icons::Id::Eye, ic, 16));
-        m_btnLock->setIcon(icons::make(icons::Id::Lock, ic, 16));
+        m_btnAdd->setIcon(icons::make(icons::Id::Add, ic, 15));
+        m_btnDel->setIcon(icons::make(icons::Id::Remove, ic, 15));
+        m_btnEye->setIcon(icons::make(icons::Id::Eye, ic, 15));
+        m_btnLock->setIcon(icons::make(icons::Id::Lock, ic, 15));
     }
 
     void setScene(DiagramScene* scene)
@@ -626,14 +695,22 @@ public slots:
                 const Layer& ly = m_scene->layers[i];
                 int count = 0;
                 for (ShapeItem* s : m_scene->allShapes()) if (s->layerId == ly.id) ++count;
-                const QString badge = QStringLiteral("%1%2  %3 (%4)")
-                    .arg(ly.visible ? QStringLiteral("●") : QStringLiteral("○"))
-                    .arg(ly.locked ? tr(" [verrouillé]") : QString())
+                const QString badge = QStringLiteral("%1 (%2)%3%4")
                     .arg(ly.name)
-                    .arg(count);
+                    .arg(count)
+                    .arg(ly.visible ? QString() : tr(" [masqué]"))
+                    .arg(ly.locked ? tr(" [verrouillé]") : QString());
                 auto* it = new QListWidgetItem(badge, m_list);
                 it->setData(Qt::UserRole, ly.id);
-                if (ly.id == m_scene->activeLayerId) activeRow = i;
+                it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
+                it->setCheckState(ly.visible ? Qt::Checked : Qt::Unchecked);
+                it->setSizeHint(QSize(0, 30));
+                if (ly.id == m_scene->activeLayerId) {
+                    activeRow = i;
+                    QFont bf = it->font();
+                    bf.setBold(true);
+                    it->setFont(bf);
+                }
             }
             if (m_list->count() > 0) m_list->setCurrentRow(activeRow);
         }
@@ -642,13 +719,28 @@ public slots:
     }
 
 private:
+    void renameCurrent()
+    {
+        if (!m_scene || !m_list->currentItem()) return;
+        const QString id = m_list->currentItem()->data(Qt::UserRole).toString();
+        Layer* ly = m_scene->findLayer(id);
+        if (!ly) return;
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("Renommer le calque"), tr("Nom :"),
+                                                   QLineEdit::Normal, ly->name, &ok);
+        if (ok && !name.trimmed().isEmpty()) m_scene->renameLayer(id, name);
+    }
+
     QPointer<DiagramScene> m_scene;
     QListWidget* m_list = nullptr;
     QToolButton* m_btnAdd = nullptr;
     QToolButton* m_btnDel = nullptr;
     QToolButton* m_btnEye = nullptr;
     QToolButton* m_btnLock = nullptr;
+    QToolButton* m_btnRename = nullptr;
     QToolButton* m_btnMove = nullptr;
+    QToolButton* m_btnIsolate = nullptr;
+    QToolButton* m_btnShowAll = nullptr;
     bool m_updating = false;
 
     static QToolButton* makeBtn(const QString& tip)

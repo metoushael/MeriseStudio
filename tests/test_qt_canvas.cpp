@@ -1,7 +1,9 @@
 #include "../src/canvas/diagram.h"
+#include "../src/core/i18n.h"
 #include "../src/core/merise.h"
 #include "../src/core/settings.h"
 #include "../src/ui/exercisepackage.h"
+#include "../src/ui/sqleditorwidget.h"
 
 #include <QFile>
 #include <QImage>
@@ -569,6 +571,79 @@ private slots:
         const QPointF diff = scene.contentBounds(0.0).center() - scene.pageRect().center();
         QVERIFY(std::abs(diff.x()) <= SettingsManager::instance().settings().gridSize);
         QVERIFY(std::abs(diff.y()) <= SettingsManager::instance().settings().gridSize);
+    }
+
+    void testDefaultAccentIsWarmStoneAndSqlThemePersists()
+    {
+        SettingsManager::instance().setTheme(QStringLiteral("light_neutral"));
+        const ThemePalette tp = SettingsManager::instance().activePalette();
+        QCOMPARE(tp.accent, QColor(QStringLiteral("#AFAA9C")));
+
+        AppSettings s = AppSettings::fromJson(QJsonObject());
+        s.sqlEditorTheme = QStringLiteral("dracula");
+        const AppSettings back = AppSettings::fromJson(s.toJson());
+        QCOMPARE(back.sqlEditorTheme, QStringLiteral("dracula"));
+    }
+
+    void testSqlFormatterAndScriptPersistence()
+    {
+        const QString messy = QStringLiteral("create table clients(id int primary key, nom varchar(100) not null, actif bool);");
+        const QString formatted = formatSqlText(messy);
+        QVERIFY(formatted.contains(QStringLiteral("CREATE TABLE")));
+        QVERIFY(formatted.contains(QStringLiteral("PRIMARY KEY")));
+        QVERIFY(formatted.contains(QStringLiteral("VARCHAR(100)")));
+        QVERIFY(formatted.contains(QStringLiteral("\n    ")));
+
+        DiagramScene scene;
+        scene.sqlScript = QStringLiteral("CREATE TABLE DEMO (id INT PRIMARY KEY);");
+        const QJsonObject json = scene.toJson();
+        DiagramScene restored;
+        restored.fromJson(json);
+        QCOMPARE(restored.sqlScript, scene.sqlScript);
+    }
+
+    void testLayersDeleteIsolateAndLinkMove()
+    {
+        DiagramScene scene;
+        auto* a = scene.addShapeAt(Kind::Entity, QPointF(0, 0), QStringLiteral("A\n#id_a"));
+        auto* b = scene.addShapeAt(Kind::Entity, QPointF(200, 0), QStringLiteral("B\n#id_b"));
+        auto* l = scene.addLink(a, b, false, QStringLiteral("0,N"), QStringLiteral("1,1"));
+        const QString defLayer = scene.activeLayerId;
+        const QString ly2 = scene.addLayer(QStringLiteral("Metier"));
+
+        a->setSelected(true);
+        b->setSelected(true);
+        scene.moveSelectedToLayer(ly2);
+        QCOMPARE(a->layerId, ly2);
+        QCOMPARE(b->layerId, ly2);
+        QCOMPARE(l->layerId, ly2);
+
+        scene.isolateLayer(defLayer);
+        QVERIFY(!a->isVisible());
+        scene.showAllLayers();
+        QVERIFY(a->isVisible());
+
+        // Remove layer WITH shapes deletes both shapes and their link
+        const QString ly3 = scene.addLayer(QStringLiteral("Temp"));
+        scene.setActiveLayer(ly3);
+        auto* tmp = scene.addShapeAt(Kind::Note, QPointF(400, 0), QStringLiteral("Tmp"));
+        QCOMPARE(tmp->layerId, ly3);
+        QVERIFY(scene.removeLayer(ly3, true));
+        QCOMPARE(scene.allShapes().size(), 2);
+
+        // Remove layer WITHOUT shapes moves shapes to fallback layer
+        QVERIFY(scene.removeLayer(ly2, false));
+        QCOMPARE(scene.allShapes().size(), 2);
+        QCOMPARE(scene.allShapes().first()->layerId, defLayer);
+    }
+
+    void testBuiltInEnglishTranslator()
+    {
+        EnglishTranslator trEn;
+        QCOMPARE(trEn.translate("MainWindow", "Calques"), QStringLiteral("Layers"));
+        QCOMPARE(trEn.translate("MainWindow", "Plein écran"), QStringLiteral("Fullscreen"));
+        QCOMPARE(trEn.translate("MainWindow", "Raccourcis clavier"), QStringLiteral("Keyboard shortcuts"));
+        QVERIFY(trEn.translate("MainWindow", "TexteInconnuXYZ").isEmpty());
     }
 };
 

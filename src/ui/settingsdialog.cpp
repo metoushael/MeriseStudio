@@ -1,5 +1,6 @@
 #include "settingsdialog.h"
 #include "../canvas/shapes.h"
+#include "../core/i18n.h"
 
 #include <QColorDialog>
 #include <QDialogButtonBox>
@@ -18,6 +19,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QScrollArea>
+#include <QSettings>
 #include <QVBoxLayout>
 
 namespace merise {
@@ -114,15 +116,22 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     mainLay->addLayout(bodyLay, 1);
 
     m_nav = new QListWidget;
-    m_nav->setFixedWidth(210);
-    m_nav->addItems({
+    m_nav->setFixedWidth(220);
+    m_nav->setSpacing(4);
+    m_nav->setUniformItemSizes(true);
+    m_nav->setFrameShape(QFrame::StyledPanel);
+    const QStringList navLabels = {
         tr("Apparence & Thèmes"),
         tr("Polices & Aperçu"),
         tr("Grille & Magnétisme"),
         tr("Page & Export"),
         tr("Raccourcis clavier"),
         tr("Sauvegarde & Langue")
-    });
+    };
+    for (const QString& lbl : navLabels) {
+        auto* it = new QListWidgetItem(lbl, m_nav);
+        it->setSizeHint(QSize(200, 36));
+    }
     bodyLay->addWidget(m_nav);
 
     m_pages = new QStackedWidget;
@@ -186,6 +195,15 @@ QWidget* SettingsDialog::buildThemePage()
     }
     m_themeCombo->addItem(tr("Personnalisé"), QStringLiteral("custom"));
     tForm->addRow(tr("Thème actif :"), m_themeCombo);
+
+    m_sqlThemeCombo = new QComboBox;
+    m_sqlThemeCombo->addItem(tr("Auto (thème actif)"), QStringLiteral("auto"));
+    m_sqlThemeCombo->addItem(tr("Clair classique"), QStringLiteral("light"));
+    m_sqlThemeCombo->addItem(QStringLiteral("VS Code Dark"), QStringLiteral("vscode_dark"));
+    m_sqlThemeCombo->addItem(QStringLiteral("Monokai"), QStringLiteral("monokai"));
+    m_sqlThemeCombo->addItem(QStringLiteral("Dracula"), QStringLiteral("dracula"));
+    m_sqlThemeCombo->addItem(QStringLiteral("Solarized Light"), QStringLiteral("solarized_light"));
+    tForm->addRow(tr("Thème de l'éditeur SQL :"), m_sqlThemeCombo);
 
     auto* btnClone = new QPushButton(tr("Copier ce thème vers « Personnalisé »"));
     m_customIsDark = new QCheckBox(tr("Le thème personnalisé est sombre"));
@@ -458,10 +476,10 @@ QWidget* SettingsDialog::buildSaveLangPage()
     auto* lBox = new QGroupBox(tr("Langue de l'interface"));
     auto* lForm = new QFormLayout(lBox);
     m_language = new QComboBox;
-    m_language->addItem(QStringLiteral("Français (par défaut)"), QStringLiteral("fr"));
-    m_language->addItem(QStringLiteral("English (traduction à venir)"), QStringLiteral("en"));
+    m_language->addItem(QStringLiteral("Français"), QStringLiteral("fr"));
+    m_language->addItem(QStringLiteral("English"), QStringLiteral("en"));
     lForm->addRow(tr("Langue :"), m_language);
-    auto* note = new QLabel(tr("Note : les traductions externes (.ts/.qm) seront complétées dans une étape ultérieure."));
+    auto* note = new QLabel(tr("Redémarrez Merise Studio pour appliquer la nouvelle langue à tous les menus."));
     note->setWordWrap(true);
     lForm->addRow(note);
     lay->addWidget(lBox);
@@ -514,6 +532,9 @@ void SettingsDialog::populateShortcutsTable()
 void SettingsDialog::loadDraftIntoWidgets()
 {
     m_themeCombo->setCurrentIndex(qMax(0, m_themeCombo->findData(m_draft.themeId)));
+    if (m_sqlThemeCombo) {
+        m_sqlThemeCombo->setCurrentIndex(qMax(0, m_sqlThemeCombo->findData(m_draft.sqlEditorTheme)));
+    }
     m_customIsDark->setChecked(m_draft.customPalette.isDark);
     refreshColorButtons();
 
@@ -554,6 +575,7 @@ void SettingsDialog::loadDraftIntoWidgets()
 void SettingsDialog::readWidgetsIntoDraft()
 {
     m_draft.themeId = m_themeCombo->currentData().toString();
+    if (m_sqlThemeCombo) m_draft.sqlEditorTheme = m_sqlThemeCombo->currentData().toString();
     m_draft.customPalette.isDark = m_customIsDark->isChecked();
     m_draft.fontFamily = m_fontFamily->currentFont().family();
     m_draft.fontPixelSize = m_fontPixelSize->value();
@@ -600,8 +622,24 @@ void SettingsDialog::applyDraft(bool closeAfter)
             tr("Les raccourcis suivants sont attribués plusieurs fois :\n• ") + conflicts.join(QStringLiteral("\n• ")));
     }
 
+    const QString prevLang = SettingsManager::instance().settings().language;
     SettingsManager::instance().apply(m_draft, true);
+    if (m_draft.language != prevLang) {
+        QSettings(QStringLiteral("DigitalMind"), QStringLiteral("MeriseStudio"))
+            .setValue(QStringLiteral("language/userChosen"), true);
+        EnglishTranslator::applyLanguage(m_draft.language);
+        QMessageBox::information(this, tr("Langue de l'interface"),
+            tr("Redémarrez Merise Studio pour appliquer la nouvelle langue à tous les menus."));
+    }
     if (closeAfter) accept();
+}
+
+void SettingsDialog::setCurrentPage(int index)
+{
+    if (!m_nav) return;
+    if (index >= 0 && index < m_nav->count()) {
+        m_nav->setCurrentRow(index);
+    }
 }
 
 void SettingsDialog::exportConfig()

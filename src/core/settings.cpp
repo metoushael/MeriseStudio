@@ -120,8 +120,8 @@ QList<ThemePalette> builtInThemes()
     lightNeutral.uiBorder = QColor("#D4D8DF");
     lightNeutral.textPrimary = QColor("#18181B");
     lightNeutral.textSecondary = QColor("#52525B");
-    lightNeutral.accent = QColor("#3F3F46");
-    lightNeutral.accentText = QColor("#FFFFFF");
+    lightNeutral.accent = QColor("#AFAA9C");
+    lightNeutral.accentText = QColor("#18181B");
     lightNeutral.selection = QColor("#18181B");
     lightNeutral.hoverBg = QColor("#E5E7EB");
     lightNeutral.workspaceBg = QColor("#ECEFF3");
@@ -133,7 +133,7 @@ QList<ThemePalette> builtInThemes()
     lightNeutral.rulerText = QColor("#52525B");
     lightNeutral.rulerTick = QColor("#A1A1AA");
     lightNeutral.guideColor = QColor("#D946EF");
-    lightNeutral.handleColor = QColor("#3F3F46");
+    lightNeutral.handleColor = QColor("#6E6A5E");
     lightNeutral.shapeBorder = QColor("#333338");
     lightNeutral.shapeText = QColor("#18181B");
     lightNeutral.entityHeader = QColor("#E6E8EC");
@@ -456,6 +456,7 @@ QJsonObject AppSettings::toJson() const
     o[QStringLiteral("autoSaveIntervalMinutes")] = autoSaveIntervalMinutes;
     o[QStringLiteral("crashRecoveryEnabled")] = crashRecoveryEnabled;
     o[QStringLiteral("language")] = language;
+    o[QStringLiteral("sqlEditorTheme")] = sqlEditorTheme;
     o[QStringLiteral("toolbarShowText")] = toolbarShowText;
 
     QJsonObject sc;
@@ -504,6 +505,7 @@ AppSettings AppSettings::fromJson(const QJsonObject& obj)
     s.autoSaveIntervalMinutes = qBound(1, obj.value(QStringLiteral("autoSaveIntervalMinutes")).toInt(s.autoSaveIntervalMinutes), 60);
     s.crashRecoveryEnabled = obj.value(QStringLiteral("crashRecoveryEnabled")).toBool(s.crashRecoveryEnabled);
     s.language = obj.value(QStringLiteral("language")).toString(s.language);
+    s.sqlEditorTheme = obj.value(QStringLiteral("sqlEditorTheme")).toString(s.sqlEditorTheme);
     s.toolbarShowText = obj.value(QStringLiteral("toolbarShowText")).toBool(s.toolbarShowText);
 
     if (obj.contains(QStringLiteral("shortcuts"))) {
@@ -786,9 +788,13 @@ QString SettingsManager::buildStyleSheet() const
         "  background-color:%2; color:%5; border:1px solid %4; border-radius:4px; selection-background-color:%7; selection-color:%8; }"
         "QAbstractScrollArea::viewport { background-color:%2; }"
         "QComboBox QAbstractItemView { background-color:%2; color:%5; border:1px solid %4; selection-background-color:%7; selection-color:%8; }"
-        "QListWidget::item { padding:5px 8px; border-radius:3px; color:%5; }"
-        "QListWidget::item:selected { background-color:%7; color:%8; }"
+        "QListWidget { padding:4px; outline:0; }"
+        "QListWidget::item { padding:6px 10px; margin:2px 2px; border-radius:4px; border:1px solid transparent; color:%5; }"
+        "QListWidget::item:selected { background-color:%7; color:%8; border:1px solid %7; }"
         "QListWidget::item:hover:!selected { background-color:%9; color:%5; }"
+        "QListWidget::item:focus { outline:0; }"
+        "QTabBar::close-button { subcontrol-position:right; padding:2px; border-radius:3px; }"
+        "QTabBar::close-button:hover { background-color:%9; }"
         "QHeaderView::section, QTableCornerButton::section { background-color:%3; color:%5; border:0; border-bottom:1px solid %4; border-right:1px solid %4; padding:4px 8px; font-weight:600; }"
         "QPushButton { background-color:%3; color:%5; border:1px solid %4; border-radius:4px; padding:5px 12px; }"
         "QPushButton:hover { background-color:%9; color:%5; }"

@@ -1,8 +1,10 @@
 #include "src/app/mainwindow.h"
+#include "src/core/i18n.h"
 #include "src/core/settings.h"
 
 #include <QApplication>
 #include <QIcon>
+#include <QSettings>
 #include <QStyleHints>
 
 int main(int argc, char* argv[])
@@ -19,8 +21,23 @@ int main(int argc, char* argv[])
     appIcon.addFile(QStringLiteral(":/logo/merise-studio-icone.svg"));
     app.setWindowIcon(appIcon);
 
-    // Initialize persisted settings, color scheme, palette & theme before creating the main window
+    // Initialize persisted settings, language, color scheme, palette & theme before creating the main window
     auto& sm = merise::SettingsManager::instance();
+    // Respect language chosen in Windows Inno Setup installer if present and not overridden
+    const QString installerLang = QSettings(QStringLiteral("DigitalMind"), QStringLiteral("MeriseStudio"))
+                                      .value(QStringLiteral("installer/language")).toString();
+    if (!installerLang.isEmpty() && !QSettings(QStringLiteral("DigitalMind"), QStringLiteral("MeriseStudio"))
+                                        .contains(QStringLiteral("language/userChosen"))) {
+        sm.mutableSettings().language = installerLang;
+        sm.save();
+    }
+    const QStringList args = app.arguments();
+    for (const QString& arg : args) {
+        if (arg.startsWith(QStringLiteral("--lang="))) {
+            sm.mutableSettings().language = arg.mid(7).trimmed().toLower();
+        }
+    }
+    merise::EnglishTranslator::applyLanguage(sm.settings().language);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
     if (auto* hints = app.styleHints()) {
         hints->setColorScheme(sm.activePalette().isDark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);

@@ -1,0 +1,35 @@
+Merise Studio — Guide rapide Linux / Quick Linux Guide
+=======================================================
+
+FRANCAIS
+--------
+Option 1 (recommandee) :
+  1. Extrayez l'archive dans un dossier de votre choix.
+  2. Double-cliquez sur « Lancer-Merise-Studio.sh »
+     (ou clic droit -> Executer comme un programme).
+  Le script rend automatiquement l'AppImage executable et la lance,
+  meme si FUSE (libfuse2) n'est pas installe sur votre systeme.
+
+Option 2 (ligne de commande) :
+  chmod +x MeriseStudio-Linux-x86_64.AppImage
+  ./MeriseStudio-Linux-x86_64.AppImage
+
+  (Si votre distribution affiche une erreur FUSE :)
+  APPIMAGE_EXTRACT_AND_RUN=1 ./MeriseStudio-Linux-x86_64.AppImage
+
+
+ENGLISH
+-------
+Option 1 (recommended):
+  1. Extract the archive into any folder.
+  2. Double-click "Lancer-Merise-Studio.sh"
+     (or right-click -> Run as a Program).
+  The script automatically grants execute permission to the AppImage
+  and launches it, even if FUSE (libfuse2) is not installed.
+
+Option 2 (command line):
+  chmod +x MeriseStudio-Linux-x86_64.AppImage
+  ./MeriseStudio-Linux-x86_64.AppImage
+
+  (If your distribution reports a FUSE error:)
+  APPIMAGE_EXTRACT_AND_RUN=1 ./MeriseStudio-Linux-x86_64.AppImage

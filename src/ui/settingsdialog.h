@@ -23,6 +23,7 @@ class SettingsDialog : public QDialog
     Q_OBJECT
 public:
     explicit SettingsDialog(QWidget* parent = nullptr);
+    void setCurrentPage(int index);
 
 private:
     AppSettings m_draft;
@@ -31,6 +32,7 @@ private:
 
     // Appearance & theme
     QComboBox* m_themeCombo = nullptr;
+    QComboBox* m_sqlThemeCombo = nullptr;
     QCheckBox* m_customIsDark = nullptr;
     QList<QPair<QPushButton*, std::function<QColor&(ThemePalette&)>>> m_colorButtons;
 

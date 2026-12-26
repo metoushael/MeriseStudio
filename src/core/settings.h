@@ -126,6 +126,9 @@ struct AppSettings {
     // Language
     QString language = QStringLiteral("fr");
 
+    // SQL Editor theme ("auto", "light", "vscode_dark", "monokai", "dracula", "solarized_light")
+    QString sqlEditorTheme = QStringLiteral("auto");
+
     // Keyboard shortcuts (actionId -> portable key sequence string)
     QMap<QString, QString> shortcuts;
 
