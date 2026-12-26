@@ -25,9 +25,15 @@ public:
         lay->setSpacing(12);
 
         auto* logo = new QLabel;
-        QPixmap pm(QStringLiteral(":/logo/merise-studio-logo.svg"));
-        if (!pm.isNull()) {
-            logo->setPixmap(pm.scaledToWidth(360, Qt::SmoothTransformation));
+        static QPixmap s_cachedLogo;
+        if (s_cachedLogo.isNull()) {
+            QPixmap raw(QStringLiteral(":/logo/merise-studio-icone.png"));
+            if (!raw.isNull()) {
+                s_cachedLogo = raw.scaled(72, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            }
+        }
+        if (!s_cachedLogo.isNull()) {
+            logo->setPixmap(s_cachedLogo);
         } else {
             logo->setText(QStringLiteral("<h2>Merise Studio</h2>"));
         }
