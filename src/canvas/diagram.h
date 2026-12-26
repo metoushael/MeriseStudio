@@ -59,6 +59,7 @@ public:
 
     QList<Layer> layers;
     QString activeLayerId = QStringLiteral("default");
+    QString sqlScript; // Persisted custom SQL draft (never lost across conversions or saves!)
 
     explicit DiagramScene(QObject* parent = nullptr);
     ~DiagramScene() override;
@@ -113,10 +114,12 @@ public:
     const Layer* findLayer(const QString& id) const;
     void ensureDefaultLayer();
     QString addLayer(const QString& name);
-    bool removeLayer(const QString& id);
+    bool removeLayer(const QString& id, bool deleteShapes = false);
     void renameLayer(const QString& id, const QString& newName);
     void setLayerVisible(const QString& id, bool visible);
     void setLayerLocked(const QString& id, bool locked);
+    void isolateLayer(const QString& id);
+    void showAllLayers();
     void moveSelectedToLayer(const QString& layerId);
     void setActiveLayer(const QString& layerId);
     void applyLayerStates();

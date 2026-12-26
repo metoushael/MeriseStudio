@@ -88,12 +88,15 @@ private:
     QAction* m_actRulers = nullptr;
     QAction* m_actMinimap = nullptr;
     QAction* m_actGuides = nullptr;
+    QAction* m_actFullscreen = nullptr;
     QAction* m_actUndo = nullptr;
     QAction* m_actRedo = nullptr;
     QPointer<QUndoStack> m_boundUndoStack;
 
     QTimer* m_autoSaveTimer = nullptr;
     QByteArray m_defaultDockState;
+    QByteArray m_preFullscreenState;
+    bool m_isFullscreenView = false;
 
     // Document helpers
     DocumentTab* currentDoc();
@@ -117,6 +120,7 @@ private:
     void buildStatusBar();
     void rebuildRecentFilesMenu();
     void resetDockLayout();
+    void toggleFullscreenView();
 
     // Theme & settings sync
     void applySettings();

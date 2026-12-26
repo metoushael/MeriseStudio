@@ -28,6 +28,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QShortcut>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -486,23 +487,25 @@ void MainWindow::buildDocks()
     tabifyDockWidget(m_dockLayers, m_dockHistory);
     m_dockProperties->raise();
 
+    // Right dock tab: live SQL editor & reverse-engineering (default on the right side!)
+    m_sqlDock = new SqlStudioWidget(true, this);
+    m_dockSql = new QDockWidget(tr("SQL en direct"), this);
+    m_dockSql->setObjectName(QStringLiteral("DockSqlRight"));
+    m_dockSql->setWidget(m_sqlDock);
+    m_dockSql->setMinimumWidth(290);
+    m_dockSql->setMinimumHeight(170);
+    addDockWidget(Qt::RightDockWidgetArea, m_dockSql);
+    tabifyDockWidget(m_dockHistory, m_dockSql);
+    m_dockProperties->raise();
+    connect(m_sqlDock, &SqlStudioWidget::imported, this, [this] {
+        if (auto* d = currentDoc()) d->view->fitContent();
+    });
+
     m_minimap = new MinimapWidget(this);
     m_dockMinimap = new QDockWidget(tr("Mini-carte"), this);
     m_dockMinimap->setObjectName(QStringLiteral("DockMinimap"));
     m_dockMinimap->setWidget(m_minimap);
     splitDockWidget(m_dockProperties, m_dockMinimap, Qt::Vertical);
-
-    // Bottom dock: live SQL preview & reverse-engineering
-    m_sqlDock = new SqlStudioWidget(true, this);
-    m_dockSql = new QDockWidget(tr("SQL en direct"), this);
-    m_dockSql->setObjectName(QStringLiteral("DockSql"));
-    m_dockSql->setWidget(m_sqlDock);
-    m_dockSql->setMinimumHeight(170);
-    addDockWidget(Qt::BottomDockWidgetArea, m_dockSql);
-    m_dockSql->hide(); // Closed by default to keep canvas clean; toggle via Fenêtre or Modèle
-    connect(m_sqlDock, &SqlStudioWidget::imported, this, [this] {
-        if (auto* d = currentDoc()) d->view->fitContent();
-    });
 }
 
 void MainWindow::buildMenusAndToolbar()
@@ -607,6 +610,17 @@ void MainWindow::buildMenusAndToolbar()
             d->scene->fitPageToContent();
             d->view->centerOnContent();
         }
+    });
+    m_actFullscreen = new QAction(tr("Plein écran"), this);
+    m_actFullscreen->setToolTip(tr("Agrandir le schéma en plein écran (F11 / Échap)"));
+    m_actFullscreen->setCheckable(true);
+    m_actFullscreen->setShortcut(QKeySequence(Qt::Key_F11));
+    m_iconActions.append({m_actFullscreen, icons::Id::ZoomFit});
+    connect(m_actFullscreen, &QAction::triggered, this, [this] { toggleFullscreenView(); });
+    mView->addAction(m_actFullscreen);
+    auto* escFull = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    connect(escFull, &QShortcut::activated, this, [this] {
+        if (m_isFullscreenView) toggleFullscreenView();
     });
     mView->addSeparator();
     mView->addAction(m_actGrid);
@@ -783,6 +797,7 @@ void MainWindow::buildMenusAndToolbar()
     QMenu* mHelp = mb->addMenu(tr("Ai&de"));
     mHelp->addAction(tr("Raccourcis clavier…"), [this] {
         SettingsDialog dlg(this);
+        dlg.setCurrentPage(4); // Open directly on Raccourcis clavier
         dlg.exec();
     });
     mHelp->addSeparator();
@@ -827,6 +842,7 @@ void MainWindow::buildMenusAndToolbar()
     m_toolbar->addAction(aZoom100);
     m_toolbar->addAction(aZoomIn);
     m_toolbar->addAction(aFit);
+    m_toolbar->addAction(m_actFullscreen);
     m_toolbar->addSeparator();
     m_toolbar->addAction(aCheck);
     m_toolbar->addAction(aGen);
@@ -880,13 +896,39 @@ void MainWindow::rebuildRecentFilesMenu()
 
 void MainWindow::resetDockLayout()
 {
+    if (m_isFullscreenView) toggleFullscreenView();
     restoreState(m_defaultDockState);
     m_dockPalette->show();
     m_dockProperties->show();
     m_dockLayers->show();
     m_dockHistory->show();
+    if (m_dockSql) m_dockSql->show();
     m_dockMinimap->setVisible(SettingsManager::instance().settings().showMinimap);
     m_dockProperties->raise();
+}
+
+void MainWindow::toggleFullscreenView()
+{
+    if (!m_isFullscreenView) {
+        m_preFullscreenState = saveState();
+        m_isFullscreenView = true;
+        if (m_dockPalette) m_dockPalette->hide();
+        if (m_dockProperties) m_dockProperties->hide();
+        if (m_dockLayers) m_dockLayers->hide();
+        if (m_dockHistory) m_dockHistory->hide();
+        if (m_dockMinimap) m_dockMinimap->hide();
+        if (m_dockSql) m_dockSql->hide();
+        showFullScreen();
+        if (m_actFullscreen) m_actFullscreen->setChecked(true);
+        if (m_statusMsg) m_statusMsg->setText(tr("Mode plein écran actif (F11 ou Échap pour quitter)."));
+    } else {
+        m_isFullscreenView = false;
+        showNormal();
+        if (!m_preFullscreenState.isEmpty()) restoreState(m_preFullscreenState);
+        if (m_actFullscreen) m_actFullscreen->setChecked(false);
+        if (auto* d = currentDoc()) d->view->centerOnContent();
+        if (m_statusMsg) m_statusMsg->setText(tr("Mode normal restauré."));
+    }
 }
 
 void MainWindow::applySettings()

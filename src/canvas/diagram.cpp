@@ -379,6 +379,7 @@ QJsonObject DiagramScene::toJson() const
     root[QStringLiteral("app")] = QStringLiteral("MeriseStudio");
     root[QStringLiteral("version")] = 3;
     root[QStringLiteral("activeLayer")] = activeLayerId;
+    if (!sqlScript.isEmpty()) root[QStringLiteral("sqlScript")] = sqlScript;
     root[QStringLiteral("layers")] = layerArr;
     root[QStringLiteral("shapes")] = sh;
     root[QStringLiteral("links")] = ln;
@@ -389,6 +390,9 @@ void DiagramScene::fromJson(const QJsonObject& obj)
 {
     m_restoring = true;
     wipe();
+    if (obj.contains(QStringLiteral("sqlScript"))) {
+        sqlScript = obj.value(QStringLiteral("sqlScript")).toString();
+    }
 
     layers.clear();
     const QJsonArray layerArr = obj.value(QStringLiteral("layers")).toArray();
@@ -961,7 +965,7 @@ QString DiagramScene::addLayer(const QString& name)
     return id;
 }
 
-bool DiagramScene::removeLayer(const QString& id)
+bool DiagramScene::removeLayer(const QString& id, bool deleteShapes)
 {
     if (layers.size() <= 1) return false;
     int idx = -1;
@@ -970,8 +974,27 @@ bool DiagramScene::removeLayer(const QString& id)
 
     const QJsonObject before = toJson();
     const QString fallback = layers[idx == 0 ? 1 : 0].id;
-    for (ShapeItem* s : allShapes()) if (s->layerId == id) s->layerId = fallback;
-    for (LinkItem* l : allLinks()) if (l->layerId == id) l->layerId = fallback;
+    if (deleteShapes) {
+        QSet<ShapeItem*> victims;
+        for (ShapeItem* s : allShapes()) {
+            if (s->layerId == id) victims.insert(s);
+        }
+        for (LinkItem* l : allLinks()) {
+            if (l->layerId == id || victims.contains(l->a) || victims.contains(l->b)) {
+                if (l->a) l->a->links.removeAll(l);
+                if (l->b) l->b->links.removeAll(l);
+                removeItem(l);
+                delete l;
+            }
+        }
+        for (ShapeItem* s : victims) {
+            removeItem(s);
+            delete s;
+        }
+    } else {
+        for (ShapeItem* s : allShapes()) if (s->layerId == id) s->layerId = fallback;
+        for (LinkItem* l : allLinks()) if (l->layerId == id) l->layerId = fallback;
+    }
     layers.removeAt(idx);
     if (activeLayerId == id) activeLayerId = fallback;
     applyLayerStates();
@@ -994,8 +1017,10 @@ void DiagramScene::setLayerVisible(const QString& id, bool visible)
 {
     Layer* ly = findLayer(id);
     if (!ly || ly->visible == visible) return;
+    const QJsonObject before = toJson();
     ly->visible = visible;
     applyLayerStates();
+    commit(visible ? tr("Afficher le calque") : tr("Masquer le calque"), before);
     emit layersChanged();
 }
 
@@ -1003,8 +1028,30 @@ void DiagramScene::setLayerLocked(const QString& id, bool locked)
 {
     Layer* ly = findLayer(id);
     if (!ly || ly->locked == locked) return;
+    const QJsonObject before = toJson();
     ly->locked = locked;
     applyLayerStates();
+    commit(locked ? tr("Verrouiller le calque") : tr("Déverrouiller le calque"), before);
+    emit layersChanged();
+}
+
+void DiagramScene::isolateLayer(const QString& id)
+{
+    if (!findLayer(id)) return;
+    const QJsonObject before = toJson();
+    for (Layer& ly : layers) ly.visible = (ly.id == id);
+    activeLayerId = id;
+    applyLayerStates();
+    commit(tr("Isoler le calque"), before);
+    emit layersChanged();
+}
+
+void DiagramScene::showAllLayers()
+{
+    const QJsonObject before = toJson();
+    for (Layer& ly : layers) ly.visible = true;
+    applyLayerStates();
+    commit(tr("Afficher tous les calques"), before);
     emit layersChanged();
 }
 
@@ -1012,9 +1059,16 @@ void DiagramScene::moveSelectedToLayer(const QString& layerId)
 {
     if (!findLayer(layerId)) return;
     const QList<ShapeItem*> shapes = selectedShapes();
-    if (shapes.isEmpty()) return;
+    const QList<LinkItem*> selLinks = selectedLinks();
+    if (shapes.isEmpty() && selLinks.isEmpty()) return;
     const QJsonObject before = toJson();
+    QSet<ShapeItem*> moved(shapes.begin(), shapes.end());
     for (ShapeItem* s : shapes) s->layerId = layerId;
+    for (LinkItem* l : allLinks()) {
+        if (selLinks.contains(l) || (moved.contains(l->a) && moved.contains(l->b))) {
+            l->layerId = layerId;
+        }
+    }
     applyLayerStates();
     commit(tr("Déplacer vers le calque"), before);
     emit layersChanged();
