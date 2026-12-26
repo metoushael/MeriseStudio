@@ -73,7 +73,7 @@ inline QList<SqlThemeColors> sqlEditorThemes()
     const bool d = pal.isDark;
     return {
         {QStringLiteral("auto"), QStringLiteral("Auto (thème actif)"),
-         pal.canvasBg, pal.textPrimary,
+         pal.uiPanelBg, pal.textPrimary,
          d ? QColor(QStringLiteral("#569CD6")) : QColor(QStringLiteral("#0B57A4")),
          d ? QColor(QStringLiteral("#4EC9B0")) : QColor(QStringLiteral("#1F6F50")),
          d ? QColor(QStringLiteral("#DCDCAA")) : QColor(QStringLiteral("#795E26")),
@@ -81,7 +81,7 @@ inline QList<SqlThemeColors> sqlEditorThemes()
          d ? QColor(QStringLiteral("#B5CEA8")) : QColor(QStringLiteral("#098658")),
          d ? QColor(QStringLiteral("#7C8492")) : QColor(QStringLiteral("#6E7781")),
          d ? QColor(QStringLiteral("#2A2D2E")) : QColor(QStringLiteral("#F3F2EE")),
-         pal.border},
+         pal.uiBorder},
         {QStringLiteral("light"), QStringLiteral("Clair classique"),
          QColor(QStringLiteral("#FFFFFF")), QColor(QStringLiteral("#1F2328")),
          QColor(QStringLiteral("#0550AE")), QColor(QStringLiteral("#116329")),
@@ -793,8 +793,9 @@ public:
         });
         connect(m_themeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
             const QString id = m_themeCombo->currentData().toString();
-            SettingsManager::instance().settings().sqlEditorTheme = id;
-            SettingsManager::instance().save();
+            AppSettings next = SettingsManager::instance().settings();
+            next.sqlEditorTheme = id;
+            SettingsManager::instance().apply(next, true);
             applyEditorTheme(id);
         });
         connect(m_livePreview, &QCheckBox::toggled, this, [this](bool on) {
@@ -1006,12 +1007,13 @@ private:
         for (const QString& w : sqlFunctions()) words.insert(w);
         if (m_scene) {
             for (ShapeItem* s : m_scene->allShapes()) {
-                if (!s->text.trimmed().isEmpty()) {
-                    QString clean = s->text.trimmed();
+                const QString title = s->title().trimmed();
+                if (!title.isEmpty()) {
+                    QString clean = title;
                     clean.replace(QLatin1Char(' '), QLatin1Char('_'));
                     words.insert(clean);
                 }
-                for (const Attribute& a : s->attributes) {
+                for (const AttributeDef& a : s->attributes) {
                     if (!a.name.trimmed().isEmpty()) {
                         QString col = a.name.trimmed();
                         col.replace(QLatin1Char(' '), QLatin1Char('_'));
