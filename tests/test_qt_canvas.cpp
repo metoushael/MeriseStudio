@@ -626,7 +626,7 @@ private slots:
         // Remove layer WITH shapes deletes both shapes and their link
         const QString ly3 = scene.addLayer(QStringLiteral("Temp"));
         scene.setActiveLayer(ly3);
-        auto* tmp = scene.addShapeAt(Kind::Note, QPointF(400, 0), QStringLiteral("Tmp"));
+        auto* tmp = scene.addShapeAt(Kind::Text, QPointF(400, 0), QStringLiteral("Tmp"));
         QCOMPARE(tmp->layerId, ly3);
         QVERIFY(scene.removeLayer(ly3, true));
         QCOMPARE(scene.allShapes().size(), 2);
